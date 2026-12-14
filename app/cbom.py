@@ -875,6 +875,11 @@ PQC_GROUPS = (
     "SecP256r1MLKEM512:x25519_mlkem512:p384_mlkem768:p521_mlkem1024:x448_mlkem768"
 )
 
+NATIVE_PQC_GROUPS = (
+    "X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024:"
+    "MLKEM768:MLKEM1024:MLKEM512"
+)
+
 CLASSICAL_GROUPS = "X25519:P-256:P-384:P-521:ffdhe2048"
 
 PQC_KEYWORDS = ("mlkem", "kyber", "frodo", "bike", "hqc", "sntrup")
@@ -910,40 +915,28 @@ def _run_openssl_groups(hostname: str, port: int, groups: str, timeout: int = 6)
     """Run openssl s_client with specified groups and parse negotiated group and TLS info."""
     is_ip = _is_ip_literal(hostname)
     connect_target = f"[{hostname}]:{port}" if (is_ip and ":" in hostname and not hostname.startswith("[")) else f"{hostname}:{port}"
-    cmd = [
-        "openssl", "s_client",
-        "-provider", "default",
-        "-provider", "oqsprovider",
-        "-connect", connect_target,
-    ]
+    base_args = ["-connect", connect_target]
     if is_ip:
-        cmd.append("-noservername")
+        base_args.append("-noservername")
     else:
-        cmd.extend(["-servername", hostname])
-    cmd.extend([
-        "-groups", groups,
-        "-tlsextdebug",
-    ])
+        base_args.extend(["-servername", hostname])
+    tail_args = ["-groups", groups, "-tlsextdebug"]
+
+    cmd = ["openssl", "s_client", "-provider", "default", "-provider", "oqsprovider", *base_args, *tail_args]
     process = subprocess.run(cmd, input=b"", capture_output=True, timeout=timeout)
     out = process.stdout.decode("utf-8", errors="ignore") + process.stderr.decode("utf-8", errors="ignore")
+    out_low = out.lower()
+    if "unable to load provider" in out_low or ("unknown option" in out_low and "-provider" in out_low):
+        fb_groups = groups.replace(PQC_GROUPS, NATIVE_PQC_GROUPS)
+        cmd_fb = ["openssl", "s_client", *base_args, "-groups", fb_groups, "-tlsextdebug"]
+        process = subprocess.run(cmd_fb, input=b"", capture_output=True, timeout=timeout)
+        out = process.stdout.decode("utf-8", errors="ignore") + process.stderr.decode("utf-8", errors="ignore")
 
     # Detect HelloRetryRequest (HRR) via key share extension length=2 (selected group) followed by full key share
     ks_exts = re.findall(r'TLS server extension "key share" \(id=51\), len=(\d+)', out)
     saw_hrr = len(ks_exts) >= 2 and ks_exts[0] == "2"
 
-    tls_version = None
-    cipher = None
-    m_proto = re.search(r"New,\s*(TLSv[^\s,]+),\s*Cipher is\s*([^\s\r\n]+)", out)
-    if m_proto:
-        tls_version = m_proto.group(1).strip()
-        cipher = m_proto.group(2).strip()
-    else:
-        m_ver = re.search(r"Protocol\s*:\s*([^\s\r\n]+)", out)
-        m_cip = re.search(r"Cipher\s*:\s*([^\s\r\n]+)", out)
-        if m_ver:
-            tls_version = m_ver.group(1).strip()
-        if m_cip and m_cip.group(1).strip() not in ("0000", "(NONE)"):
-            cipher = m_cip.group(1).strip()
+    tls_version, cipher = _parse_openssl_proto_cipher(out)
 
     m_pem = re.search(r"-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----", out)
     cert_pem = m_pem.group(0) if m_pem else None
@@ -1212,20 +1205,18 @@ def _probe_single_tls_version(hostname: str, port: int, ver_label: str, timeout:
     try:
         proc = subprocess.run(cmd, input=b"", capture_output=True, timeout=timeout)
         out = proc.stdout.decode("utf-8", errors="ignore") + proc.stderr.decode("utf-8", errors="ignore")
-        proto = None
-        cipher = None
-        m_proto = re.search(r"New,\s*(TLSv[^\s,]+),\s*Cipher is\s*([^\s\r\n]+)", out)
-        if m_proto:
-            proto = m_proto.group(1).strip()
-            cipher = m_proto.group(2).strip()
-        else:
-            m_ver = re.search(r"Protocol\s*:\s*([^\s\r\n]+)", out)
-            m_cip = re.search(r"Cipher\s*:\s*([^\s\r\n]+)", out)
-            if m_ver:
-                proto = m_ver.group(1).strip()
-            if m_cip and m_cip.group(1).strip() not in ("0000", "(NONE)"):
-                cipher = m_cip.group(1).strip()
-        if proto in expected_proto and cipher and cipher not in ("0000", "(NONE)"):
+        out_low = out.lower()
+        if ver_label == "1.3" and ("unable to load provider" in out_low or ("unknown option" in out_low and "-provider" in out_low)):
+            cmd_fb = ["openssl", "s_client", "-connect", connect_target]
+            if is_ip:
+                cmd_fb.append("-noservername")
+            else:
+                cmd_fb.extend(["-servername", hostname])
+            cmd_fb.extend([flag, "-groups", f"{NATIVE_PQC_GROUPS}:{CLASSICAL_GROUPS}"])
+            proc = subprocess.run(cmd_fb, input=b"", capture_output=True, timeout=timeout)
+            out = proc.stdout.decode("utf-8", errors="ignore") + proc.stderr.decode("utf-8", errors="ignore")
+        proto, cipher = _parse_openssl_proto_cipher(out)
+        if proto in expected_proto and cipher:
             return {"supported": True, "cipher": cipher, "deprecated": False}
     except Exception:
         pass
@@ -1287,19 +1278,26 @@ _GROUP_CANONICAL_MAP = {
 
 
 def _parse_openssl_proto_cipher(out: str) -> tuple[str | None, str | None]:
+    """Parse the actual negotiated TLS protocol & cipher from OpenSSL s_client output.
+    Always prefer `Protocol : TLSv...` over `New, TLSv...` because OpenSSL's `New,` line
+    reports the cipher suite's minimum RFC version (e.g. TLSv1.0 for CBC-SHA on TLSv1.2!).
+    """
     proto = None
     cipher = None
+    m_ver = re.search(r"Protocol\s*:\s*(TLSv[^\s\r\n]+)", out)
+    if m_ver:
+        proto = m_ver.group(1).strip()
+    m_cip = re.search(r"Cipher\s*:\s*([^\s\r\n]+)", out)
+    if m_cip and m_cip.group(1).strip() not in ("0000", "(NONE)"):
+        cipher = m_cip.group(1).strip()
+
     m_proto = re.search(r"New,\s*(TLSv[^\s,]+),\s*Cipher is\s*([^\s\r\n]+)", out)
     if m_proto:
-        proto = m_proto.group(1).strip()
-        cipher = m_proto.group(2).strip()
-    else:
-        m_ver = re.search(r"Protocol\s*:\s*([^\s\r\n]+)", out)
-        m_cip = re.search(r"Cipher\s*:\s*([^\s\r\n]+)", out)
-        if m_ver:
-            proto = m_ver.group(1).strip()
-        if m_cip and m_cip.group(1).strip() not in ("0000", "(NONE)"):
-            cipher = m_cip.group(1).strip()
+        if not proto:
+            proto = m_proto.group(1).strip()
+        if not cipher:
+            cipher = m_proto.group(2).strip()
+
     if cipher in ("0000", "(NONE)"):
         cipher = None
     return proto, cipher
@@ -1327,7 +1325,8 @@ def _enumerate_tls13_ciphers(hostname: str, port: int, timeout: int = 5) -> list
         try:
             proc = subprocess.run(cmd, input=b"", capture_output=True, timeout=timeout)
             out = proc.stdout.decode("utf-8", errors="ignore") + proc.stderr.decode("utf-8", errors="ignore")
-            if "unknown option" in out.lower() and "-provider" in out.lower():
+            out_low = out.lower()
+            if "unable to load provider" in out_low or ("unknown option" in out_low and "-provider" in out_low):
                 cmd_fallback = [
                     "openssl", "s_client",
                     *base_args,
@@ -1378,7 +1377,7 @@ def _enumerate_tls12_ciphers(hostname: str, port: int, max_iter: int = 35, timeo
 
     found: list[dict] = []
     excluded: list[str] = []
-    base_spec = "ALL:@SECLEVEL=0"
+    base_spec = "ALL:3DES:@SECLEVEL=0"
 
     for attempt in range(max_iter):
         cipher_spec = base_spec + "".join(f":!{c}" for c in excluded)
@@ -1493,7 +1492,8 @@ def _enumerate_certificate_chains(hostname: str, port: int, timeout: int = 6) ->
         try:
             proc = subprocess.run(cmd, input=b"", capture_output=True, timeout=timeout)
             out = proc.stdout.decode("utf-8", errors="ignore") + proc.stderr.decode("utf-8", errors="ignore")
-            if tag == "default" and "unknown option" in out.lower() and "-provider" in out.lower():
+            out_low = out.lower()
+            if tag == "default" and ("unable to load provider" in out_low or ("unknown option" in out_low and "-provider" in out_low)):
                 cmd_fb = ["openssl", "s_client", *base_args, "-showcerts"]
                 proc = subprocess.run(cmd_fb, input=b"", capture_output=True, timeout=timeout)
                 out = proc.stdout.decode("utf-8", errors="ignore") + proc.stderr.decode("utf-8", errors="ignore")
