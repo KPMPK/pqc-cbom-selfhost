@@ -178,6 +178,31 @@
                 </div>
                 <p class="safe-note port-input-hint">Default <code>443</code> · Comma-separated ports (e.g. <code>443, 8443</code>). Explicit <code>host:port</code> entries above override this field.</p>
               </div>
+              <div>
+                <label class="field-label">Scan Depth</label>
+                <div class="scan-depth-grid" role="radiogroup" aria-label="CBOM Scan Depth">
+                  <label class="scan-depth-option active" id="scan-depth-fast-label">
+                    <input type="radio" name="scan_depth" id="scan-depth-fast" value="fast" checked>
+                    <div class="scan-depth-content">
+                      <div class="scan-depth-title">
+                        <span>⚡ Fast PQC Scan</span>
+                        <span class="policy-pill enforced">Default · ~3s / host</span>
+                      </div>
+                      <div class="scan-depth-desc">PQC ML-KEM 3-level policy + TLS 1.0–1.3 check + Leaf X.509 cert &amp; public key · Ideal for large batches (up to 5,000 hosts)</div>
+                    </div>
+                  </label>
+                  <label class="scan-depth-option" id="scan-depth-deep-label">
+                    <input type="radio" name="scan_depth" id="scan-depth-deep" value="deep">
+                    <div class="scan-depth-content">
+                      <div class="scan-depth-title">
+                        <span>🔬 Deep Full CBOM</span>
+                        <span class="policy-pill preferred">Level-3 · ~15–25s / host</span>
+                      </div>
+                      <div class="scan-depth-desc">SSL Labs-grade audit: enumerates all TLS 1.0–1.3 Cipher Suites (Weak/No-FS flags), 15 Named Groups, Hash OIDs &amp; Dual ECDSA/RSA Cert Chains</div>
+                    </div>
+                  </label>
+                </div>
+              </div>
               <div class="discovery-btn-row" style="align-items: center;">
                 <button id="direct-fqdn-submit" class="btn btn-primary" type="submit">Scan PQC &amp; Open Asset Inventory</button>
                 <span class="safe-note" id="direct-fqdn-hint">Single endpoint scans immediately · Multiple targets or ports run in the Asset Inventory background queue.</span>
@@ -309,6 +334,10 @@
           <!-- Quick Direct FQDN Scan Bar inside Asset Inventory -->
           <form id="inventory-quick-scan-form" class="inventory-quick-scan">
             <input id="inventory-quick-fqdn" type="text" placeholder="Quick scan FQDN(s) or IP(s) with optional :port (e.g. www.example.go.th, 10.1.10.105:8443)..." autocomplete="off">
+            <select id="inventory-quick-depth" class="quick-depth-select" aria-label="Quick scan depth">
+              <option value="fast" selected>⚡ Fast (~3s)</option>
+              <option value="deep">🔬 Deep CBOM (~20s)</option>
+            </select>
             <button id="inventory-quick-submit" class="btn btn-primary btn-sm" type="submit">+ Scan Target</button>
           </form>
 

@@ -36,11 +36,11 @@
       nodes: ["wf-direct", "wf-recon"],
       flows: ["wf-f1", "wf-f2"],
       paragraphs: [
-        "Start inside <code>Generate CBOM</code> by entering one or more <strong>FQDNs or IP addresses</strong> with custom TLS port(s) (default <code>443</code>, or any port such as <code>8443</code>), or switch to <strong>XC Recon</strong> to discover subdomains automatically.",
-        "IP literals automatically use RFC 6066 <code>-noservername</code> so internal or F5 BIG-IP lab VIPs scan cleanly alongside public domains."
+        "Start inside <code>Generate CBOM</code> by entering one or more <strong>FQDNs or IP addresses</strong> with custom TLS port(s) (default <code>443</code>, or any port such as <code>8443</code>), or switch to <strong>Subdomain Discovery</strong> to enumerate subdomains automatically.",
+        "Choose between <strong>⚡ Fast PQC Scan</strong> (~3s/host, ideal for large batches up to 5,000 targets) or <strong>🔬 Deep Full CBOM</strong> (~15–25s/host, SSL Labs-grade enumeration of all TLS 1.0–1.3 cipher suites, 15 Named Groups, Hash OIDs, and Dual ECDSA/RSA certificate chains)."
       ],
-      calloutLabel: "KEY CAPABILITY",
-      callout: "Supports single or multi-port scanning (e.g. 443, 8443) and batch submissions up to 5,000 endpoints per run."
+      calloutLabel: "TWO SCAN DEPTHS",
+      callout: "Fast PQC Scan scales to 5,000 endpoints; Deep Full CBOM adds complete cipher, group, and certificate-chain auditing."
     },
     {
       id: "probe",
@@ -91,13 +91,13 @@
       id: "deliverables",
       shortLabel: "5. CBOM 1.6 & Report",
       kicker: "STEP 5 OF 5 · AUDIT-READY OUTPUT",
-      title: "Level-2 CycloneDX 1.6 CBOM & Report",
+      title: "Level-2 / Level-3 CycloneDX 1.6 CBOM & Report",
       accent: "purple",
       nodes: ["wf-inventory", "wf-cbom", "wf-pdf"],
       flows: ["wf-f8", "wf-f9"],
       paragraphs: [
-        "Export schema-validated <strong>CycloneDX v1.6 CBOM JSON</strong> covering all <strong>4 official asset types</strong>: <code>protocol</code> (TLS 1.0–1.3 + <code>cipherSuites</code>), <code>algorithm</code> (with official <strong>OIDs</strong>, <code>classicalSecurityLevel</code>, and <code>nistQuantumSecurityLevel</code>), X.509 <code>certificate</code>, and <code>related-crypto-material</code> (subject public key).",
-        "Click <strong>Download Report</strong> to generate presentation-ready English A4 PDF reports with PQC readiness, NIST Quantum Levels, and deprecated TLS 1.0/1.1 exposure."
+        "Export schema-validated <strong>CycloneDX v1.6 CBOM JSON</strong> covering all <strong>4 official asset types</strong>: <code>protocol</code> (TLS 1.0–1.3 + negotiated or full enumerated <code>cipherSuites</code>), <code>algorithm</code> (KEM, ECDHE/DH/RSA, AEAD/CBC/3DES, Hash digests with official <strong>OIDs</strong>, <code>classicalSecurityLevel</code>, and <code>nistQuantumSecurityLevel</code>), X.509 <code>certificate</code> (leaf or full dual ECDSA/RSA chains), and <code>related-crypto-material</code> (subject public keys).",
+        "Click <strong>Download Report</strong> to generate presentation-ready English A4 PDF reports with PQC readiness, NIST Quantum Levels, deprecated TLS 1.0/1.1 exposure, and Deep Full CBOM cipher/weakness summaries."
       ],
       calloutLabel: "ECOSYSTEM INTEROPERABILITY",
       callout: "Zero-warning CycloneDX 1.6 compliance — ready for sbomify, OWASP CycloneDX Sunshine, CBOMkit, and GRC pipelines."

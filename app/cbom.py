@@ -24,6 +24,8 @@ KEX_OID_MAP = {
     "ecdhe": "1.2.840.10045.2.1",
     "dhe": "1.2.840.113549.1.3.1",
     "ffdhe2048": "1.2.840.113549.1.3.1",
+    "ffdhe3072": "1.2.840.113549.1.3.1",
+    "ffdhe4096": "1.2.840.113549.1.3.1",
     "rsa": "1.2.840.113549.1.1.1",
     "mlkem512": "2.16.840.1.101.3.4.4.1",
     "ml-kem-512": "2.16.840.1.101.3.4.4.1",
@@ -53,6 +55,13 @@ ENC_OID_MAP = {
     ("AES-256", "CCM"): "2.16.840.1.101.3.4.1.47",
     ("ChaCha20", "Poly1305"): "1.2.840.113549.1.9.16.3.18",
     ("3DES", "CBC"): "1.2.840.113549.3.7",
+    ("RC4", "STREAM"): "1.2.840.113549.3.4",
+    ("CAMELLIA-128", "CBC"): "1.2.392.200011.61.1.1.1.2",
+    ("CAMELLIA-256", "CBC"): "1.2.392.200011.61.1.1.1.4",
+    ("CAMELLIA-128", "GCM"): "0.3.4401.5.3.1.9.6",
+    ("CAMELLIA-256", "GCM"): "0.3.4401.5.3.1.9.46",
+    ("ARIA-128", "GCM"): "1.2.410.200046.1.1.34",
+    ("ARIA-256", "GCM"): "1.2.410.200046.1.1.36",
 }
 
 SIG_OID_MAP = {
@@ -68,6 +77,99 @@ SIG_OID_MAP = {
     "ed25519": "1.3.101.112",
     "ed448": "1.3.101.113",
 }
+
+HASH_SPEC_MAP = {
+    "SHA-256": {
+        "name": "Hash: SHA-256",
+        "bom_ref": "pkg:generic/crypto/hash/sha-256@latest",
+        "oid": "2.16.840.1.101.3.4.2.1",
+        "param": "256",
+        "classical": 128,
+        "quantum": 2,
+    },
+    "SHA-384": {
+        "name": "Hash: SHA-384",
+        "bom_ref": "pkg:generic/crypto/hash/sha-384@latest",
+        "oid": "2.16.840.1.101.3.4.2.2",
+        "param": "384",
+        "classical": 192,
+        "quantum": 4,
+    },
+    "SHA-512": {
+        "name": "Hash: SHA-512",
+        "bom_ref": "pkg:generic/crypto/hash/sha-512@latest",
+        "oid": "2.16.840.1.101.3.4.2.3",
+        "param": "512",
+        "classical": 256,
+        "quantum": 5,
+    },
+    "SHA-1": {
+        "name": "Hash: SHA-1",
+        "bom_ref": "pkg:generic/crypto/hash/sha-1@latest",
+        "oid": "1.3.14.3.2.26",
+        "param": "160",
+        "classical": 80,
+        "quantum": 0,
+    },
+    "MD5": {
+        "name": "Hash: MD5",
+        "bom_ref": "pkg:generic/crypto/hash/md5@latest",
+        "oid": "1.2.840.113549.2.5",
+        "param": "128",
+        "classical": 64,
+        "quantum": 0,
+    },
+}
+
+
+def _parse_cipher_hash(cipher_name: str) -> str | None:
+    """Extract digest/PRF hash algorithm name from a TLS cipher suite string."""
+    c = (cipher_name or "").upper()
+    if "SHA512" in c:
+        return "SHA-512"
+    if "SHA384" in c:
+        return "SHA-384"
+    if "SHA256" in c:
+        return "SHA-256"
+    if "MD5" in c:
+        return "MD5"
+    if c.endswith("-SHA") or c.endswith("_SHA") or "-SHA-" in c:
+        return "SHA-1"
+    return None
+
+
+def _classify_cipher_meta(cipher_name: str, tls_ver: str) -> dict:
+    """Classify a TLS cipher suite for Forward Secrecy and cryptographic weakness."""
+    c = (cipher_name or "").upper()
+    is_fs = (tls_ver == "1.3") or ("ECDHE" in c) or ("DHE" in c)
+    reasons: list[str] = []
+    if tls_ver in ("1.0", "1.1"):
+        reasons.append(f"Deprecated TLS {tls_ver}")
+    if "RC4" in c:
+        reasons.append("RC4 stream cipher")
+    if "3DES" in c or "DES-CBC3" in c:
+        reasons.append("3DES (Sweet32)")
+    elif "DES" in c:
+        reasons.append("Weak DES cipher")
+    if "NULL" in c or "EXPORT" in c or "ADH" in c or "AECDH" in c:
+        reasons.append("Insecure/unauthenticated cipher")
+    if "MD5" in c:
+        reasons.append("Broken MD5 MAC")
+    if tls_ver != "1.3":
+        if "CBC" in c or c.endswith("-SHA") or c.endswith("_SHA"):
+            reasons.append("CBC mode / legacy MAC")
+        elif c.endswith("-SHA256") or c.endswith("-SHA384"):
+            if "GCM" not in c and "POLY1305" not in c and "CCM" not in c:
+                reasons.append("CBC mode")
+    if not is_fs:
+        reasons.append("No Forward Secrecy (Static RSA)")
+    return {
+        "name": cipher_name,
+        "forward_secrecy": is_fs,
+        "weak": len(reasons) > 0,
+        "weak_reasons": reasons,
+        "hash": _parse_cipher_hash(cipher_name),
+    }
 
 
 def _lookup_kex_oid(kex_name: str, is_pqc: bool) -> str | None:
@@ -165,12 +267,38 @@ def _pubkey_classical_security_level(algorithm: str, bits: int) -> int:
 def _parse_encryption_spec(cipher_name: str) -> dict:
     """Parse symmetric encryption algorithm, mode, key size, ref, OID, and NIST security levels from a TLS cipher string."""
     c = (cipher_name or "").upper()
+    cdx_mode: str | None = None
     if "CHACHA20" in c:
         enc_name, mode, key_bits = "ChaCha20", "Poly1305", "256"
+        primitive = "ae"
         classical_lvl, quantum_lvl = 256, 5
+        cdx_mode = None
+    elif "RC4" in c:
+        enc_name, mode, key_bits = "RC4", "STREAM", "128"
+        primitive = "stream-cipher"
+        classical_lvl, quantum_lvl = 0, 0
+        cdx_mode = None
     elif "3DES" in c or "DES-CBC3" in c:
         enc_name, mode, key_bits = "3DES", "CBC", "168"
+        primitive = "block-cipher"
         classical_lvl, quantum_lvl = 112, 0
+        cdx_mode = "cbc"
+    elif "CAMELLIA" in c:
+        if "256" in c:
+            enc_name, key_bits, classical_lvl, quantum_lvl = "CAMELLIA-256", "256", 256, 5
+        else:
+            enc_name, key_bits, classical_lvl, quantum_lvl = "CAMELLIA-128", "128", 128, 1
+        mode = "GCM" if "GCM" in c else "CBC"
+        primitive = "ae" if mode == "GCM" else "block-cipher"
+        cdx_mode = mode.lower()
+    elif "ARIA" in c:
+        if "256" in c:
+            enc_name, key_bits, classical_lvl, quantum_lvl = "ARIA-256", "256", 256, 5
+        else:
+            enc_name, key_bits, classical_lvl, quantum_lvl = "ARIA-128", "128", 128, 1
+        mode = "GCM" if "GCM" in c else "CBC"
+        primitive = "ae" if mode == "GCM" else "block-cipher"
+        cdx_mode = mode.lower()
     else:
         if "AES_256" in c or "AES256" in c:
             enc_name, key_bits = "AES-256", "256"
@@ -192,12 +320,15 @@ def _parse_encryption_spec(cipher_name: str) -> dict:
             mode = "CBC"
         else:
             mode = "GCM"
-    ref_slug = f"{enc_name.lower()}-{mode.lower()}"
+        primitive = "ae" if mode in ("GCM", "CCM") else "block-cipher"
+        cdx_mode = mode.lower()
+    ref_slug = f"{enc_name.lower()}-{mode.lower()}" if mode != "STREAM" else enc_name.lower()
+    display_name = f"{enc_name}-{mode}" if mode != "STREAM" else enc_name
     return {
-        "name": f"Encryption: {enc_name}-{mode}",
+        "name": f"Encryption: {display_name}",
         "bom_ref": f"pkg:generic/crypto/encryption/{ref_slug}@latest",
-        "primitive": "ae" if mode in ("GCM", "Poly1305", "CCM") else "block-cipher",
-        "mode": mode.lower(),
+        "primitive": primitive,
+        "mode": cdx_mode,
         "key_bits": key_bits,
         "classical_level": classical_lvl,
         "quantum_level": quantum_lvl,
@@ -219,6 +350,13 @@ def _extract_x509_cert_info(parsed_cert) -> dict:
     now_utc = datetime.now(timezone.utc)
     na_cmp = not_after_dt.replace(tzinfo=timezone.utc) if not_after_dt.tzinfo is None else not_after_dt.astimezone(timezone.utc)
 
+    fp_sha256 = None
+    try:
+        from cryptography.hazmat.primitives import hashes
+        fp_sha256 = parsed_cert.fingerprint(hashes.SHA256()).hex()
+    except Exception:
+        pass
+
     info = {
         "subjectName": parsed_cert.subject.rfc4514_string(),
         "issuerName": parsed_cert.issuer.rfc4514_string(),
@@ -227,6 +365,7 @@ def _extract_x509_cert_info(parsed_cert) -> dict:
         "expired": now_utc > na_cmp,
         "signatureAlgorithm": parsed_cert.signature_algorithm_oid._name,
         "signatureAlgorithmOid": parsed_cert.signature_algorithm_oid.dotted_string,
+        "fingerprintSha256": fp_sha256,
     }
 
     try:
@@ -312,8 +451,11 @@ def build_cyclonedx_cbom(
     pqc_info: dict,
     port: int = 443,
     tls_versions: dict | None = None,
+    scan_depth: str = "fast",
+    deep_audit: dict | None = None,
 ) -> dict:
-    """Generate a valid CycloneDX 1.6 CBOM with Cryptography extensions."""
+    """Generate a valid CycloneDX 1.6 CBOM with Cryptography extensions (Fast Level-2 or Deep Level-3)."""
+    is_deep = (scan_depth == "deep") and isinstance(deep_audit, dict)
     endpoint_display = f"[{hostname}]:{port}" if (":" in hostname and port != 443) else (f"{hostname}:{port}" if port != 443 else hostname)
     bom_ref_host = f"{hostname}-{port}" if port != 443 else hostname
     bom_ref_target = f"pkg:generic/endpoint/{bom_ref_host}@latest"
@@ -339,7 +481,10 @@ def build_cyclonedx_cbom(
                 "type": "application",
                 "name": f"HTTPS Endpoint: {endpoint_display}",
                 "bom-ref": bom_ref_target
-            }
+            },
+            "properties": [
+                {"name": "cbom:scan_depth", "value": "deep" if is_deep else "fast"}
+            ]
         },
         "components": [],
         "dependencies": [
@@ -350,8 +495,6 @@ def build_cyclonedx_cbom(
         ]
     }
     
-    # Analyze the TLS cipher suite
-    # Example format: TLS_AES_256_GCM_SHA384 or ECDHE-RSA-AES256-GCM-SHA384
     components = cbom["components"]
     dependencies = cbom["dependencies"][0]["dependsOn"]
     added_refs: set[str] = set()
@@ -367,16 +510,18 @@ def build_cyclonedx_cbom(
         spec = _parse_encryption_spec(cipher_str)
         enc_ref = spec["bom_ref"]
         if enc_ref not in added_refs:
+            alg_props = {
+                "primitive": spec["primitive"],
+                "parameterSetIdentifier": spec["key_bits"],
+                "classicalSecurityLevel": spec["classical_level"],
+                "nistQuantumSecurityLevel": spec["quantum_level"],
+                "cryptoFunctions": ["encrypt", "decrypt"],
+            }
+            if spec.get("mode"):
+                alg_props["mode"] = spec["mode"]
             enc_crypto_props = {
                 "assetType": "algorithm",
-                "algorithmProperties": {
-                    "primitive": spec["primitive"],
-                    "mode": spec["mode"],
-                    "parameterSetIdentifier": spec["key_bits"],
-                    "classicalSecurityLevel": spec["classical_level"],
-                    "nistQuantumSecurityLevel": spec["quantum_level"],
-                    "cryptoFunctions": ["encrypt", "decrypt"]
-                }
+                "algorithmProperties": alg_props,
             }
             if spec["oid"]:
                 enc_crypto_props["oid"] = spec["oid"]
@@ -388,26 +533,29 @@ def build_cyclonedx_cbom(
             })
         return enc_ref
 
-    # 1. Key Exchange Component (PQC hybrid/ML-KEM or actual Classical group e.g. X25519 / P-256)
-    kex_name = "RSA"  # Default fallback only for non-PFS legacy RSA key exchange
-    is_pqc = pqc_info.get("pqc_supported", False)
-    group_name = (pqc_info.get("group_name") or "").strip()
-    has_real_group = bool(group_name and group_name.lower() != "classical")
-
-    if is_pqc:
-        kex_name = group_name or "ML-KEM"
-        kex_alg = "hybrid" if "x25519" in kex_name.lower() or "secp256r1" in kex_name.lower() else "ml-kem"
-    elif has_real_group:
-        kex_name = group_name
-        kex_alg = "dh" if "ffdhe" in group_name.lower() or "dh" in group_name.lower() else "ecdh"
-    elif "ECDHE" in cipher or tls_version in ("TLSv1.3", "TLS 1.3"):
-        kex_name = "ECDHE"
-        kex_alg = "ecdh"
-    elif "DHE" in cipher:
-        kex_name = "DHE"
-        kex_alg = "dh"
-    else:
-        kex_alg = "rsa"
+    def _ensure_hash_component(hash_name: str | None) -> str | None:
+        if not hash_name or hash_name not in HASH_SPEC_MAP:
+            return None
+        spec = HASH_SPEC_MAP[hash_name]
+        href = spec["bom_ref"]
+        if href not in added_refs:
+            _add_component({
+                "type": "cryptographic-asset",
+                "name": spec["name"],
+                "bom-ref": href,
+                "cryptoProperties": {
+                    "assetType": "algorithm",
+                    "oid": spec["oid"],
+                    "algorithmProperties": {
+                        "primitive": "hash",
+                        "parameterSetIdentifier": spec["param"],
+                        "classicalSecurityLevel": spec["classical"],
+                        "nistQuantumSecurityLevel": spec["quantum"],
+                        "cryptoFunctions": ["digest"],
+                    },
+                },
+            })
+        return href
 
     curve_map = {
         "x25519": "X25519",
@@ -420,154 +568,218 @@ def build_cyclonedx_cbom(
         "p-521": "secp521r1",
         "secp521r1": "secp521r1",
     }
-    detected_curve = curve_map.get(kex_name.lower())
 
-    kex_ref_slug = re.sub(r"[^a-z0-9._-]+", "-", kex_name.lower()).strip("-") or "unknown"
-    kex_ref = f"pkg:generic/crypto/kex/{kex_ref_slug}@latest"
-    kex_classical_lvl, kex_quantum_lvl, kex_param_id = _kex_security_levels(kex_name, is_pqc)
-    alg_props = {
-        "primitive": "kem" if is_pqc else "key-agree",
-        "executionEnvironment": "software-plain-ram",
-        "classicalSecurityLevel": kex_classical_lvl,
-        "nistQuantumSecurityLevel": kex_quantum_lvl,
-        "cryptoFunctions": ["keygen", "encapsulate", "decapsulate"] if is_pqc else ["keygen", "keyderive"]
-    }
-    if kex_param_id:
-        alg_props["parameterSetIdentifier"] = kex_param_id
-    if detected_curve:
-        alg_props["curve"] = detected_curve
+    def _ensure_kex_component(name: str, is_pqc_flag: bool, extra_props: list[dict] | None = None) -> str:
+        slug = re.sub(r"[^a-z0-9._-]+", "-", name.lower()).strip("-") or "unknown"
+        ref = f"pkg:generic/crypto/kex/{slug}@latest"
+        if ref not in added_refs:
+            c_lvl, q_lvl, param_id = _kex_security_levels(name, is_pqc_flag)
+            ap = {
+                "primitive": "kem" if is_pqc_flag else "key-agree",
+                "executionEnvironment": "software-plain-ram",
+                "classicalSecurityLevel": c_lvl,
+                "nistQuantumSecurityLevel": q_lvl,
+                "cryptoFunctions": ["keygen", "encapsulate", "decapsulate"] if is_pqc_flag else ["keygen", "keyderive"],
+            }
+            if param_id:
+                ap["parameterSetIdentifier"] = param_id
+            dc = curve_map.get(name.lower())
+            if dc:
+                ap["curve"] = dc
+            cp = {
+                "assetType": "algorithm",
+                "algorithmProperties": ap,
+            }
+            oid = _lookup_kex_oid(name, is_pqc_flag)
+            if oid:
+                cp["oid"] = oid
+            comp = {
+                "type": "cryptographic-asset",
+                "name": f"Key Exchange: {name}",
+                "bom-ref": ref,
+                "cryptoProperties": cp,
+            }
+            if extra_props:
+                comp["properties"] = extra_props
+            _add_component(comp)
+        return ref
 
-    kex_crypto_props = {
-        "assetType": "algorithm",
-        "algorithmProperties": alg_props
-    }
-    kex_oid = _lookup_kex_oid(kex_name, is_pqc)
-    if kex_oid:
-        kex_crypto_props["oid"] = kex_oid
+    def _ensure_cert_bundle(cinfo: dict, ref_suffix: str = "") -> tuple[str | None, str | None]:
+        """Emit Signature Algorithm, Public Key Algorithm, Public Key, and X.509 Certificate components."""
+        c_sig_ref = None
+        if cinfo and "signatureAlgorithm" in cinfo:
+            sig_alg = cinfo["signatureAlgorithm"]
+            c_sig_ref = f"pkg:generic/crypto/signature/{sig_alg.lower().replace(' ', '-')}@latest"
+            if c_sig_ref not in added_refs:
+                sig_c_lvl, sig_q_lvl = _sig_security_levels(sig_alg)
+                sig_cp = {
+                    "assetType": "algorithm",
+                    "algorithmProperties": {
+                        "primitive": "signature",
+                        "classicalSecurityLevel": sig_c_lvl,
+                        "nistQuantumSecurityLevel": sig_q_lvl,
+                        "cryptoFunctions": ["sign", "verify"],
+                    },
+                }
+                sig_oid = cinfo.get("signatureAlgorithmOid") or SIG_OID_MAP.get(sig_alg.strip().lower())
+                if sig_oid:
+                    sig_cp["oid"] = sig_oid
+                _add_component({
+                    "type": "cryptographic-asset",
+                    "name": f"Certificate Signature: {sig_alg}",
+                    "bom-ref": c_sig_ref,
+                    "cryptoProperties": sig_cp,
+                })
 
-    kex_comp = {
-        "type": "cryptographic-asset",
-        "name": f"Key Exchange: {kex_name}",
-        "bom-ref": kex_ref,
-        "cryptoProperties": kex_crypto_props,
-        "properties": [
+        c_pub_ref = None
+        pub_info = cinfo.get("publicKey") if isinstance(cinfo, dict) else None
+        host_slug = re.sub(r"[^a-z0-9._-]+", "-", bom_ref_host.lower()).strip("-") or "endpoint"
+        sfx = f"-{ref_suffix}" if ref_suffix else ""
+        if isinstance(pub_info, dict) and pub_info.get("algorithm"):
+            pk_slug = re.sub(r"[^a-z0-9._-]+", "-", str(pub_info.get("label") or pub_info["algorithm"]).lower()).strip("-")
+            pubkey_alg_ref = f"pkg:generic/crypto/pubkey-alg/{pk_slug}@latest"
+            if pubkey_alg_ref not in added_refs:
+                pk_c_lvl = _pubkey_classical_security_level(
+                    str(pub_info.get("algorithm") or ""),
+                    int(pub_info.get("size") or 0),
+                )
+                pk_ap = {
+                    "primitive": pub_info.get("primitive", "signature"),
+                    "classicalSecurityLevel": pk_c_lvl,
+                    "nistQuantumSecurityLevel": 0,
+                    "cryptoFunctions": pub_info.get("cryptoFunctions", ["verify"]),
+                }
+                if pub_info.get("parameterSetIdentifier"):
+                    pk_ap["parameterSetIdentifier"] = str(pub_info["parameterSetIdentifier"])
+                if pub_info.get("curve"):
+                    pk_ap["curve"] = pub_info["curve"]
+                pk_cp = {
+                    "assetType": "algorithm",
+                    "algorithmProperties": pk_ap,
+                }
+                if pub_info.get("oid"):
+                    pk_cp["oid"] = pub_info["oid"]
+                _add_component({
+                    "type": "cryptographic-asset",
+                    "name": f"Public Key Algorithm: {pub_info.get('label') or pub_info['algorithm']}",
+                    "bom-ref": pubkey_alg_ref,
+                    "cryptoProperties": pk_cp,
+                })
+
+            c_pub_ref = f"pkg:generic/crypto/key/{host_slug}{sfx}-pubkey@latest"
+            rcm_props = {
+                "type": "public-key",
+                "algorithmRef": pubkey_alg_ref,
+                "state": "deactivated" if cinfo.get("expired") else "active",
+            }
+            if pub_info.get("size"):
+                rcm_props["size"] = int(pub_info["size"])
+            if cinfo.get("notValidBefore"):
+                rcm_props["creationDate"] = cinfo["notValidBefore"]
+            if cinfo.get("notValidAfter"):
+                rcm_props["expirationDate"] = cinfo["notValidAfter"]
+            _add_component({
+                "type": "cryptographic-asset",
+                "name": f"Public Key: {pub_info.get('label') or pub_info['algorithm']}",
+                "bom-ref": c_pub_ref,
+                "cryptoProperties": {
+                    "assetType": "related-crypto-material",
+                    "relatedCryptoMaterialProperties": rcm_props,
+                },
+            })
+
+        if isinstance(cinfo, dict) and cinfo.get("subjectName") and cinfo.get("issuerName"):
+            cert_ref = f"pkg:generic/crypto/certificate/{host_slug}{sfx}@latest"
+            cert_props = {
+                "subjectName": cinfo["subjectName"],
+                "issuerName": cinfo["issuerName"],
+                "certificateFormat": "X.509",
+                "certificateExtension": "der",
+            }
+            if cinfo.get("notValidBefore"):
+                cert_props["notValidBefore"] = cinfo["notValidBefore"]
+            if cinfo.get("notValidAfter"):
+                cert_props["notValidAfter"] = cinfo["notValidAfter"]
+            if c_sig_ref:
+                cert_props["signatureAlgorithmRef"] = c_sig_ref
+            if c_pub_ref:
+                cert_props["subjectPublicKeyRef"] = c_pub_ref
+            cert_comp = {
+                "type": "cryptographic-asset",
+                "name": f"X.509 Certificate: {cinfo['subjectName']}",
+                "bom-ref": cert_ref,
+                "cryptoProperties": {
+                    "assetType": "certificate",
+                    "certificateProperties": cert_props,
+                },
+            }
+            extra_cprops = []
+            if cinfo.get("chainRole"):
+                extra_cprops.append({"name": "x509:chain_role", "value": str(cinfo["chainRole"])})
+            if cinfo.get("fingerprintSha256"):
+                extra_cprops.append({"name": "x509:sha256", "value": str(cinfo["fingerprintSha256"])})
+            if extra_cprops:
+                cert_comp["properties"] = extra_cprops
+            _add_component(cert_comp)
+
+        return c_sig_ref, c_pub_ref
+
+    # 1. Primary Key Exchange Component (PQC hybrid/ML-KEM or actual Classical group e.g. X25519 / P-256)
+    kex_name = "RSA"
+    is_pqc = pqc_info.get("pqc_supported", False)
+    group_name = (pqc_info.get("group_name") or "").strip()
+    has_real_group = bool(group_name and group_name.lower() != "classical")
+
+    if is_pqc:
+        kex_name = group_name or "ML-KEM"
+    elif has_real_group:
+        kex_name = group_name
+    elif "ECDHE" in cipher or tls_version in ("TLSv1.3", "TLS 1.3"):
+        kex_name = "ECDHE"
+    elif "DHE" in cipher:
+        kex_name = "DHE"
+
+    kex_ref = _ensure_kex_component(
+        kex_name,
+        bool(is_pqc),
+        extra_props=[
             {"name": "pqc:supported", "value": str(bool(is_pqc)).lower()},
             {"name": "pqc:policy", "value": pqc_info.get("policy", "Classical Only")},
             {"name": "pqc:policy_code", "value": pqc_info.get("policy_code", "none")},
             {"name": "pqc:port", "value": str(port)},
-        ]
-    }
-    _add_component(kex_comp)
+        ],
+    )
 
-    # 2. Primary Encryption Cipher Component
-    primary_enc_ref = _ensure_enc_component(cipher)
+    # In Deep mode, also emit ALL other supported Named Groups (PQC & Classical)
+    classical_kex_ref = None
+    if is_deep:
+        for grp in deep_audit.get("supported_groups") or []:
+            gname = str(grp.get("name") or "").strip()
+            if not gname:
+                continue
+            g_ref = _ensure_kex_component(gname, bool(grp.get("is_pqc")))
+            if not grp.get("is_pqc") and classical_kex_ref is None:
+                classical_kex_ref = g_ref
 
-    # 3. Certificate Signature Algorithm, Subject Public Key & X.509 Certificate Assets (Level 2 CBOM)
-    sig_ref = None
-    if cert_info and "signatureAlgorithm" in cert_info:
-        sig_alg = cert_info["signatureAlgorithm"]
-        sig_ref = f"pkg:generic/crypto/signature/{sig_alg.lower().replace(' ', '-')}@latest"
-        sig_classical_lvl, sig_quantum_lvl = _sig_security_levels(sig_alg)
-        sig_crypto_props = {
-            "assetType": "algorithm",
-            "algorithmProperties": {
-                "primitive": "signature",
-                "classicalSecurityLevel": sig_classical_lvl,
-                "nistQuantumSecurityLevel": sig_quantum_lvl,
-                "cryptoFunctions": ["sign", "verify"]
-            }
-        }
-        sig_oid = cert_info.get("signatureAlgorithmOid") or SIG_OID_MAP.get(sig_alg.strip().lower())
-        if sig_oid:
-            sig_crypto_props["oid"] = sig_oid
-        _add_component({
-            "type": "cryptographic-asset",
-            "name": f"Certificate Signature: {sig_alg}",
-            "bom-ref": sig_ref,
-            "cryptoProperties": sig_crypto_props
-        })
+    # 2. Primary Encryption & Hash Components
+    _ensure_enc_component(cipher)
+    if is_deep:
+        _ensure_hash_component(_parse_cipher_hash(cipher))
 
-    pubkey_ref = None
-    pub_info = cert_info.get("publicKey") if isinstance(cert_info, dict) else None
-    if isinstance(pub_info, dict) and pub_info.get("algorithm"):
-        pk_slug = re.sub(r"[^a-z0-9._-]+", "-", str(pub_info.get("label") or pub_info["algorithm"]).lower()).strip("-")
-        pubkey_alg_ref = f"pkg:generic/crypto/pubkey-alg/{pk_slug}@latest"
-        pk_classical_lvl = _pubkey_classical_security_level(
-            str(pub_info.get("algorithm") or ""),
-            int(pub_info.get("size") or 0),
-        )
-        pk_alg_props = {
-            "primitive": pub_info.get("primitive", "signature"),
-            "classicalSecurityLevel": pk_classical_lvl,
-            "nistQuantumSecurityLevel": 0,
-            "cryptoFunctions": pub_info.get("cryptoFunctions", ["verify"]),
-        }
-        if pub_info.get("parameterSetIdentifier"):
-            pk_alg_props["parameterSetIdentifier"] = str(pub_info["parameterSetIdentifier"])
-        if pub_info.get("curve"):
-            pk_alg_props["curve"] = pub_info["curve"]
-        pk_crypto_props = {
-            "assetType": "algorithm",
-            "algorithmProperties": pk_alg_props,
-        }
-        if pub_info.get("oid"):
-            pk_crypto_props["oid"] = pub_info["oid"]
-        _add_component({
-            "type": "cryptographic-asset",
-            "name": f"Public Key Algorithm: {pub_info.get('label') or pub_info['algorithm']}",
-            "bom-ref": pubkey_alg_ref,
-            "cryptoProperties": pk_crypto_props,
-        })
-
-        host_slug = re.sub(r"[^a-z0-9._-]+", "-", bom_ref_host.lower()).strip("-") or "endpoint"
-        pubkey_ref = f"pkg:generic/crypto/key/{host_slug}-pubkey@latest"
-        rcm_props = {
-            "type": "public-key",
-            "algorithmRef": pubkey_alg_ref,
-            "state": "deactivated" if cert_info.get("expired") else "active",
-        }
-        if pub_info.get("size"):
-            rcm_props["size"] = int(pub_info["size"])
-        if cert_info.get("notValidBefore"):
-            rcm_props["creationDate"] = cert_info["notValidBefore"]
-        if cert_info.get("notValidAfter"):
-            rcm_props["expirationDate"] = cert_info["notValidAfter"]
-        _add_component({
-            "type": "cryptographic-asset",
-            "name": f"Public Key: {pub_info.get('label') or pub_info['algorithm']}",
-            "bom-ref": pubkey_ref,
-            "cryptoProperties": {
-                "assetType": "related-crypto-material",
-                "relatedCryptoMaterialProperties": rcm_props,
-            },
-        })
-
-    if isinstance(cert_info, dict) and cert_info.get("subjectName") and cert_info.get("issuerName"):
-        host_slug = re.sub(r"[^a-z0-9._-]+", "-", bom_ref_host.lower()).strip("-") or "endpoint"
-        cert_ref = f"pkg:generic/crypto/certificate/{host_slug}@latest"
-        cert_props = {
-            "subjectName": cert_info["subjectName"],
-            "issuerName": cert_info["issuerName"],
-            "certificateFormat": "X.509",
-            "certificateExtension": "der",
-        }
-        if cert_info.get("notValidBefore"):
-            cert_props["notValidBefore"] = cert_info["notValidBefore"]
-        if cert_info.get("notValidAfter"):
-            cert_props["notValidAfter"] = cert_info["notValidAfter"]
-        if sig_ref:
-            cert_props["signatureAlgorithmRef"] = sig_ref
-        if pubkey_ref:
-            cert_props["subjectPublicKeyRef"] = pubkey_ref
-        _add_component({
-            "type": "cryptographic-asset",
-            "name": f"X.509 Certificate: {cert_info['subjectName']}",
-            "bom-ref": cert_ref,
-            "cryptoProperties": {
-                "assetType": "certificate",
-                "certificateProperties": cert_props,
-            },
-        })
+    # 3. Certificate Signature Algorithm, Subject Public Key & X.509 Certificate Assets
+    sig_ref, _ = _ensure_cert_bundle(cert_info, ref_suffix="")
+    if is_deep:
+        seen_fps = set()
+        if isinstance(cert_info, dict) and cert_info.get("fingerprintSha256"):
+            seen_fps.add(cert_info["fingerprintSha256"])
+        for idx_c, extra_cert in enumerate(deep_audit.get("certificates") or [], start=1):
+            fp = extra_cert.get("fingerprintSha256")
+            if fp and fp in seen_fps:
+                continue
+            if fp:
+                seen_fps.add(fp)
+            sfx = (fp[:10] if fp else f"chain-{idx_c}")
+            _ensure_cert_bundle(extra_cert, ref_suffix=sfx)
 
     # 4. TLS Protocol Component(s) — emit all supported TLS versions (1.0 / 1.1 / 1.2 / 1.3) with cipherSuites
     supported_vers = []
@@ -584,25 +796,63 @@ def build_cyclonedx_cbom(
         clean_ver = tls_version.replace("TLSv", "").replace("TLS ", "").strip() or "1.3"
         supported_vers.append((clean_ver, clean_ver in ("1.0", "1.1"), cipher if cipher != "Unknown" else None))
 
+    deep_ciphers_by_ver = (deep_audit.get("ciphers_by_version") or {}) if is_deep else {}
+    rsa_kex_ref = None
+
     for ver_str, is_dep, ver_cipher in supported_vers:
         tls_ref = f"pkg:generic/protocol/tls@{ver_str.lower().replace(' ', '')}"
         proto_props = {
             "type": "tls",
             "version": ver_str,
         }
-        if ver_cipher and ver_cipher != "Unknown":
-            ver_enc_ref = _ensure_enc_component(ver_cipher)
-            cs_algs = [ver_enc_ref]
-            if ver_str == "1.3" or "ECDHE" in ver_cipher.upper() or "DHE" in ver_cipher.upper():
-                cs_algs = [kex_ref, ver_enc_ref]
+        ver_cipher_entries = deep_ciphers_by_ver.get(ver_str) if is_deep else None
+        cipher_names_to_emit: list[str] = []
+        if isinstance(ver_cipher_entries, list) and ver_cipher_entries:
+            for ce in ver_cipher_entries:
+                cn = ce.get("name") if isinstance(ce, dict) else str(ce)
+                if cn and cn not in cipher_names_to_emit:
+                    cipher_names_to_emit.append(cn)
+        elif ver_cipher and ver_cipher != "Unknown":
+            cipher_names_to_emit.append(ver_cipher)
+
+        suite_objs = []
+        weak_in_ver = 0
+        for cn in cipher_names_to_emit:
+            ver_enc_ref = _ensure_enc_component(cn)
+            cs_algs: list[str] = []
+            cn_up = cn.upper()
+            if ver_str == "1.3":
+                cs_algs.append(kex_ref)
+            elif "ECDHE" in cn_up or "DHE" in cn_up:
+                cs_algs.append(classical_kex_ref or kex_ref)
+            else:
+                if rsa_kex_ref is None:
+                    rsa_kex_ref = _ensure_kex_component("RSA", False)
+                cs_algs.append(rsa_kex_ref)
+            cs_algs.append(ver_enc_ref)
+            if is_deep:
+                h_ref = _ensure_hash_component(_parse_cipher_hash(cn))
+                if h_ref:
+                    cs_algs.append(h_ref)
             if sig_ref and ver_str != "1.3":
                 cs_algs.append(sig_ref)
-            proto_props["cipherSuites"] = [
-                {
-                    "name": ver_cipher,
-                    "algorithms": cs_algs,
-                }
-            ]
+            suite_objs.append({
+                "name": cn,
+                "algorithms": cs_algs,
+            })
+            if _classify_cipher_meta(cn, ver_str)["weak"]:
+                weak_in_ver += 1
+
+        if suite_objs:
+            proto_props["cipherSuites"] = suite_objs
+
+        proto_meta_props = [
+            {"name": "tls:deprecated", "value": "true" if is_dep else "false"}
+        ]
+        if is_deep:
+            proto_meta_props.append({"name": "tls:cipher_count", "value": str(len(suite_objs))})
+            proto_meta_props.append({"name": "tls:weak_cipher_count", "value": str(weak_in_ver)})
+
         _add_component({
             "type": "cryptographic-asset",
             "name": f"TLSv{ver_str}" if ver_str[0].isdigit() else ver_str,
@@ -611,9 +861,7 @@ def build_cyclonedx_cbom(
                 "assetType": "protocol",
                 "protocolProperties": proto_props,
             },
-            "properties": [
-                {"name": "tls:deprecated", "value": "true" if is_dep else "false"}
-            ],
+            "properties": proto_meta_props,
         })
 
     return cbom
@@ -855,13 +1103,26 @@ LEGACY_TLS_CIPHERS = (
 LEGACY_TLS_CIPHER_NAMES = dict(LEGACY_TLS_CIPHERS)
 
 
-def _raw_tls_version_probe(hostname: str, port: int, version_tuple: tuple[int, int], timeout: int = 5) -> dict:
+def _raw_tls_version_probe(
+    hostname: str,
+    port: int,
+    version_tuple: tuple[int, int],
+    timeout: int = 5,
+    excluded_ids: set[int] | None = None,
+) -> dict:
     """Send a raw TLS 1.0 (3,1) or TLS 1.1 (3,2) ClientHello and verify ServerHello version."""
     is_ip = _is_ip_literal(hostname)
     major, minor = version_tuple
     ver_bytes = bytes([major, minor])
 
-    ciphers_bytes = b"".join(struct.pack("!H", cid) for cid, _ in LEGACY_TLS_CIPHERS)
+    offered = [
+        (cid, cname) for cid, cname in LEGACY_TLS_CIPHERS
+        if not excluded_ids or cid not in excluded_ids
+    ]
+    if not offered:
+        return {"supported": False, "cipher": None, "cipher_id": None}
+
+    ciphers_bytes = b"".join(struct.pack("!H", cid) for cid, _ in offered)
     exts = bytearray()
     if not is_ip:
         host_b = hostname.encode("ascii", errors="ignore")
@@ -895,11 +1156,11 @@ def _raw_tls_version_probe(hostname: str, port: int, version_tuple: tuple[int, i
             while len(hdr) < 5:
                 chunk = sock.recv(5 - len(hdr))
                 if not chunk:
-                    return {"supported": False, "cipher": None}
+                    return {"supported": False, "cipher": None, "cipher_id": None}
                 hdr += chunk
             content_type, rec_maj, rec_min, rec_len = struct.unpack("!BBBH", hdr)
             if content_type != 0x16 or rec_len < 42 or rec_len > 16384:
-                return {"supported": False, "cipher": None}
+                return {"supported": False, "cipher": None, "cipher_id": None}
             payload = b""
             while len(payload) < rec_len:
                 chunk = sock.recv(rec_len - len(payload))
@@ -907,19 +1168,20 @@ def _raw_tls_version_probe(hostname: str, port: int, version_tuple: tuple[int, i
                     break
                 payload += chunk
             if len(payload) < 42 or payload[0] != 0x02:
-                return {"supported": False, "cipher": None}
+                return {"supported": False, "cipher": None, "cipher_id": None}
             srv_maj, srv_min = payload[4], payload[5]
             if (srv_maj, srv_min) != version_tuple:
-                return {"supported": False, "cipher": None}
+                return {"supported": False, "cipher": None, "cipher_id": None}
             sid_len = payload[38]
             cipher_offset = 39 + sid_len
             cipher_name = None
+            cid = None
             if len(payload) >= cipher_offset + 2:
                 cid = struct.unpack("!H", payload[cipher_offset:cipher_offset + 2])[0]
                 cipher_name = LEGACY_TLS_CIPHER_NAMES.get(cid, f"0x{cid:04X}")
-            return {"supported": True, "cipher": cipher_name}
+            return {"supported": True, "cipher": cipher_name, "cipher_id": cid}
     except Exception:
-        return {"supported": False, "cipher": None}
+        return {"supported": False, "cipher": None, "cipher_id": None}
 
 
 def _probe_single_tls_version(hostname: str, port: int, ver_label: str, timeout: int = 5) -> dict:
@@ -988,8 +1250,371 @@ def check_tls_versions(hostname: str, port: int = 443) -> dict:
     return {v: results.get(v, {"supported": False, "cipher": None, "deprecated": v in ("1.0", "1.1")}) for v in versions}
 
 
-def generate_cbom(uri: str) -> dict:
-    """Main entrypoint to generate CBOM for a given URI."""
+TLS13_ALL_CIPHERS = (
+    "TLS_AES_256_GCM_SHA384",
+    "TLS_AES_128_GCM_SHA256",
+    "TLS_CHACHA20_POLY1305_SHA256",
+    "TLS_AES_128_CCM_SHA256",
+    "TLS_AES_128_CCM_8_SHA256",
+)
+
+DEEP_PROBE_GROUPS = (
+    "X25519MLKEM768",
+    "SecP256r1MLKEM768",
+    "SecP384r1MLKEM1024",
+    "SecP256r1MLKEM512",
+    "MLKEM768",
+    "MLKEM1024",
+    "MLKEM512",
+    "x25519_mlkem512",
+    "X25519",
+    "P-256",
+    "P-384",
+    "P-521",
+    "X448",
+    "ffdhe2048",
+    "ffdhe3072",
+)
+
+_GROUP_CANONICAL_MAP = {
+    "prime256v1": "P-256",
+    "secp256r1": "P-256",
+    "secp384r1": "P-384",
+    "secp521r1": "P-521",
+    "x25519": "X25519",
+    "x448": "X448",
+}
+
+
+def _parse_openssl_proto_cipher(out: str) -> tuple[str | None, str | None]:
+    proto = None
+    cipher = None
+    m_proto = re.search(r"New,\s*(TLSv[^\s,]+),\s*Cipher is\s*([^\s\r\n]+)", out)
+    if m_proto:
+        proto = m_proto.group(1).strip()
+        cipher = m_proto.group(2).strip()
+    else:
+        m_ver = re.search(r"Protocol\s*:\s*([^\s\r\n]+)", out)
+        m_cip = re.search(r"Cipher\s*:\s*([^\s\r\n]+)", out)
+        if m_ver:
+            proto = m_ver.group(1).strip()
+        if m_cip and m_cip.group(1).strip() not in ("0000", "(NONE)"):
+            cipher = m_cip.group(1).strip()
+    if cipher in ("0000", "(NONE)"):
+        cipher = None
+    return proto, cipher
+
+
+def _enumerate_tls13_ciphers(hostname: str, port: int, timeout: int = 5) -> list[dict]:
+    """Probe all 5 IANA TLS 1.3 cipher suites in parallel."""
+    is_ip = _is_ip_literal(hostname)
+    connect_target = f"[{hostname}]:{port}" if (is_ip and ":" in hostname and not hostname.startswith("[")) else f"{hostname}:{port}"
+
+    def _probe_suite(suite: str) -> dict | None:
+        base_args = ["-connect", connect_target]
+        if is_ip:
+            base_args.append("-noservername")
+        else:
+            base_args.extend(["-servername", hostname])
+        cmd = [
+            "openssl", "s_client",
+            "-provider", "default", "-provider", "oqsprovider",
+            *base_args,
+            "-tls1_3",
+            "-ciphersuites", suite,
+            "-groups", f"{PQC_GROUPS}:{CLASSICAL_GROUPS}",
+        ]
+        try:
+            proc = subprocess.run(cmd, input=b"", capture_output=True, timeout=timeout)
+            out = proc.stdout.decode("utf-8", errors="ignore") + proc.stderr.decode("utf-8", errors="ignore")
+            if "unknown option" in out.lower() and "-provider" in out.lower():
+                cmd_fallback = [
+                    "openssl", "s_client",
+                    *base_args,
+                    "-tls1_3",
+                    "-ciphersuites", suite,
+                ]
+                proc = subprocess.run(cmd_fallback, input=b"", capture_output=True, timeout=timeout)
+                out = proc.stdout.decode("utf-8", errors="ignore") + proc.stderr.decode("utf-8", errors="ignore")
+            proto, cipher = _parse_openssl_proto_cipher(out)
+            if proto == "TLSv1.3" and cipher:
+                meta = _classify_cipher_meta(cipher, "1.3")
+                return {
+                    "name": cipher,
+                    "version": "1.3",
+                    "forward_secrecy": meta["forward_secrecy"],
+                    "weak": meta["weak"],
+                    "weak_reasons": meta["weak_reasons"],
+                    "hash": meta["hash"],
+                }
+        except Exception:
+            pass
+        return None
+
+    found: list[dict] = []
+    seen: set[str] = set()
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        futs = [pool.submit(_probe_suite, s) for s in TLS13_ALL_CIPHERS]
+        for fut in futs:
+            try:
+                res = fut.result()
+                if res and res["name"] not in seen:
+                    seen.add(res["name"])
+                    found.append(res)
+            except Exception:
+                pass
+    return found
+
+
+def _enumerate_tls12_ciphers(hostname: str, port: int, max_iter: int = 35, timeout: int = 4) -> list[dict]:
+    """Iteratively exclude each negotiated TLS 1.2 cipher to discover all server-accepted suites in preference order."""
+    is_ip = _is_ip_literal(hostname)
+    connect_target = f"[{hostname}]:{port}" if (is_ip and ":" in hostname and not hostname.startswith("[")) else f"{hostname}:{port}"
+    base_args = ["-connect", connect_target]
+    if is_ip:
+        base_args.append("-noservername")
+    else:
+        base_args.extend(["-servername", hostname])
+
+    found: list[dict] = []
+    excluded: list[str] = []
+    base_spec = "ALL:@SECLEVEL=0"
+
+    for attempt in range(max_iter):
+        cipher_spec = base_spec + "".join(f":!{c}" for c in excluded)
+        cmd = ["openssl", "s_client", *base_args, "-tls1_2", "-cipher", cipher_spec]
+        try:
+            proc = subprocess.run(cmd, input=b"", capture_output=True, timeout=timeout)
+            out = proc.stdout.decode("utf-8", errors="ignore") + proc.stderr.decode("utf-8", errors="ignore")
+            if attempt == 0 and "@SECLEVEL=0" in base_spec and (
+                "no cipher match" in out.lower() or "invalid" in out.lower() or "error setting cipher" in out.lower()
+            ):
+                base_spec = "ALL"
+                cmd = ["openssl", "s_client", *base_args, "-tls1_2", "-cipher", base_spec]
+                proc = subprocess.run(cmd, input=b"", capture_output=True, timeout=timeout)
+                out = proc.stdout.decode("utf-8", errors="ignore") + proc.stderr.decode("utf-8", errors="ignore")
+
+            proto, cipher = _parse_openssl_proto_cipher(out)
+            if proto != "TLSv1.2" or not cipher or cipher in excluded:
+                break
+            excluded.append(cipher)
+            meta = _classify_cipher_meta(cipher, "1.2")
+            found.append({
+                "name": cipher,
+                "version": "1.2",
+                "forward_secrecy": meta["forward_secrecy"],
+                "weak": meta["weak"],
+                "weak_reasons": meta["weak_reasons"],
+                "hash": meta["hash"],
+            })
+        except Exception:
+            break
+    return found
+
+
+def _enumerate_legacy_tls_ciphers(hostname: str, port: int, ver_label: str, timeout: int = 3) -> list[dict]:
+    """Enumerate all accepted TLS 1.0 or TLS 1.1 cipher suites using raw ClientHello exclusion."""
+    vt = (3, 1) if ver_label == "1.0" else (3, 2)
+    found: list[dict] = []
+    excluded_ids: set[int] = set()
+    for _ in range(len(LEGACY_TLS_CIPHERS)):
+        res = _raw_tls_version_probe(hostname, port, vt, timeout=timeout, excluded_ids=excluded_ids)
+        if not res.get("supported") or not res.get("cipher") or res.get("cipher_id") is None:
+            break
+        cid = int(res["cipher_id"])
+        if cid in excluded_ids:
+            break
+        excluded_ids.add(cid)
+        cname = str(res["cipher"])
+        meta = _classify_cipher_meta(cname, ver_label)
+        found.append({
+            "name": cname,
+            "version": ver_label,
+            "forward_secrecy": meta["forward_secrecy"],
+            "weak": meta["weak"],
+            "weak_reasons": meta["weak_reasons"],
+            "hash": meta["hash"],
+        })
+    return found
+
+
+def _enumerate_supported_groups(hostname: str, port: int, timeout: int = 4) -> list[dict]:
+    """Probe all 15 PQC + Classical Named Groups in parallel."""
+    def _probe_group(grp: str) -> dict | None:
+        try:
+            res = _run_openssl_groups(hostname, port, grp, timeout=timeout)
+            if res.get("ok") and res.get("group"):
+                reported = str(res["group"]).strip()
+                canon = _GROUP_CANONICAL_MAP.get(reported.lower(), reported)
+                return {
+                    "name": canon,
+                    "is_pqc": bool(res.get("is_pqc") or _is_pqc_group_name(canon)),
+                    "tls_version": res.get("tls_version"),
+                }
+        except Exception:
+            pass
+        return None
+
+    supported: list[dict] = []
+    seen_low: set[str] = set()
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futs = [pool.submit(_probe_group, g) for g in DEEP_PROBE_GROUPS]
+        for fut in futs:
+            try:
+                item = fut.result()
+                if item:
+                    key = item["name"].lower()
+                    if key not in seen_low:
+                        seen_low.add(key)
+                        supported.append(item)
+            except Exception:
+                pass
+    return supported
+
+
+def _enumerate_certificate_chains(hostname: str, port: int, timeout: int = 6) -> tuple[list[dict], bool, list[str]]:
+    """Fetch full X.509 certificate chains across default, ECDSA, and RSA sigalgs to detect dual-cert setups."""
+    is_ip = _is_ip_literal(hostname)
+    connect_target = f"[{hostname}]:{port}" if (is_ip and ":" in hostname and not hostname.startswith("[")) else f"{hostname}:{port}"
+    base_args = ["-connect", connect_target]
+    if is_ip:
+        base_args.append("-noservername")
+    else:
+        base_args.extend(["-servername", hostname])
+
+    probes = [
+        ("default", ["-provider", "default", "-provider", "oqsprovider", *base_args, "-showcerts", "-groups", f"{PQC_GROUPS}:{CLASSICAL_GROUPS}"]),
+        ("ecdsa", [*base_args, "-showcerts", "-sigalgs", "ecdsa_secp256r1_sha256:ecdsa_secp384r1_sha384:ecdsa_secp521r1_sha512"]),
+        ("rsa", [*base_args, "-showcerts", "-sigalgs", "rsa_pss_rsae_sha256:rsa_pss_rsae_sha384:rsa_pkcs1_sha256:rsa_pkcs1_sha384"]),
+    ]
+
+    def _run_chain_probe(tag: str, extra_args: list[str]) -> list[dict]:
+        cmd = ["openssl", "s_client", *extra_args]
+        try:
+            proc = subprocess.run(cmd, input=b"", capture_output=True, timeout=timeout)
+            out = proc.stdout.decode("utf-8", errors="ignore") + proc.stderr.decode("utf-8", errors="ignore")
+            if tag == "default" and "unknown option" in out.lower() and "-provider" in out.lower():
+                cmd_fb = ["openssl", "s_client", *base_args, "-showcerts"]
+                proc = subprocess.run(cmd_fb, input=b"", capture_output=True, timeout=timeout)
+                out = proc.stdout.decode("utf-8", errors="ignore") + proc.stderr.decode("utf-8", errors="ignore")
+            pems = re.findall(r"-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----", out)
+            if not pems:
+                return []
+            from cryptography import x509
+            from cryptography.hazmat.backends import default_backend
+            chain_certs: list[dict] = []
+            for idx, pem in enumerate(pems):
+                try:
+                    parsed = x509.load_pem_x509_certificate(pem.encode("ascii", errors="ignore"), default_backend())
+                    cinfo = _extract_x509_cert_info(parsed)
+                    if idx == 0:
+                        role = "leaf"
+                    elif cinfo.get("subjectName") and cinfo.get("subjectName") == cinfo.get("issuerName"):
+                        role = "root"
+                    else:
+                        role = "intermediate"
+                    cinfo["chainRole"] = role
+                    cinfo["chainSource"] = tag
+                    chain_certs.append(cinfo)
+                except Exception:
+                    continue
+            return chain_certs
+        except Exception:
+            return []
+
+    all_certs: list[dict] = []
+    seen_fps: set[str] = set()
+    leaf_key_types: set[str] = set()
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        futs = [pool.submit(_run_chain_probe, tag, args) for tag, args in probes]
+        for fut in futs:
+            try:
+                for cinfo in fut.result():
+                    fp = cinfo.get("fingerprintSha256")
+                    dedup_key = fp or f"{cinfo.get('subjectName')}|{cinfo.get('issuerName')}|{cinfo.get('notValidAfter')}"
+                    if dedup_key in seen_fps:
+                        continue
+                    seen_fps.add(dedup_key)
+                    all_certs.append(cinfo)
+                    if cinfo.get("chainRole") == "leaf":
+                        pk_alg = (cinfo.get("publicKey") or {}).get("algorithm")
+                        if pk_alg:
+                            leaf_key_types.add(str(pk_alg).upper())
+            except Exception:
+                pass
+
+    dual_cert = ("ECDSA" in leaf_key_types and "RSA" in leaf_key_types) or len(leaf_key_types) >= 2
+    return all_certs, dual_cert, sorted(leaf_key_types)
+
+
+def run_deep_tls_audit(hostname: str, port: int, tls_versions: dict) -> dict:
+    """Run SSL Labs-grade Deep TLS Audit: all ciphers per TLS version, all supported Named Groups, and full cert chains."""
+    t0 = time.monotonic()
+    ciphers_by_version: dict[str, list[dict]] = {}
+    supported_groups: list[dict] = []
+    certificates: list[dict] = []
+    dual_cert = False
+    leaf_key_types: list[str] = []
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        f_groups = pool.submit(_enumerate_supported_groups, hostname, port)
+        f_certs = pool.submit(_enumerate_certificate_chains, hostname, port)
+        f_tls13 = pool.submit(_enumerate_tls13_ciphers, hostname, port) if tls_versions.get("1.3", {}).get("supported") else None
+        f_tls12 = pool.submit(_enumerate_tls12_ciphers, hostname, port) if tls_versions.get("1.2", {}).get("supported") else None
+        f_tls11 = pool.submit(_enumerate_legacy_tls_ciphers, hostname, port, "1.1") if tls_versions.get("1.1", {}).get("supported") else None
+        f_tls10 = pool.submit(_enumerate_legacy_tls_ciphers, hostname, port, "1.0") if tls_versions.get("1.0", {}).get("supported") else None
+
+        try:
+            supported_groups = f_groups.result()
+        except Exception:
+            supported_groups = []
+        try:
+            certificates, dual_cert, leaf_key_types = f_certs.result()
+        except Exception:
+            certificates, dual_cert, leaf_key_types = [], False, []
+
+        for ver, fut in (("1.3", f_tls13), ("1.2", f_tls12), ("1.1", f_tls11), ("1.0", f_tls10)):
+            if fut is not None:
+                try:
+                    ciphers_by_version[ver] = fut.result()
+                except Exception:
+                    ciphers_by_version[ver] = []
+
+    unique_cipher_names: set[str] = set()
+    weak_cipher_names: list[str] = []
+    seen_weak: set[str] = set()
+    total_ciphers = 0
+    for ver in ("1.3", "1.2", "1.1", "1.0"):
+        entries = ciphers_by_version.get(ver) or []
+        total_ciphers += len(entries)
+        for ce in entries:
+            cname = ce.get("name")
+            if cname:
+                unique_cipher_names.add(cname)
+                if ce.get("weak") and cname not in seen_weak:
+                    seen_weak.add(cname)
+                    weak_cipher_names.append(cname)
+
+    duration_sec = round(time.monotonic() - t0, 2)
+    return {
+        "duration_sec": duration_sec,
+        "ciphers_by_version": ciphers_by_version,
+        "total_ciphers": total_ciphers,
+        "unique_ciphers": len(unique_cipher_names),
+        "weak_ciphers": len(weak_cipher_names),
+        "weak_cipher_names": weak_cipher_names,
+        "supported_groups": supported_groups,
+        "certificates": certificates,
+        "cert_count": len(certificates),
+        "dual_cert": dual_cert,
+        "leaf_key_types": leaf_key_types,
+    }
+
+
+def generate_cbom(uri: str, scan_depth: str = "fast") -> dict:
+    """Main entrypoint to generate CBOM for a given URI (scan_depth='fast' or 'deep')."""
+    depth = "deep" if str(scan_depth or "").strip().lower() == "deep" else "fast"
     if "://" not in uri:
         uri = "https://" + uri.strip()
     parsed = urlparse(uri)
@@ -1057,7 +1682,13 @@ def generate_cbom(uri: str) -> dict:
             cipher = tls_versions[highest].get("cipher") or "Unknown"
         else:
             raise RuntimeError(f"Connection failed: {conn_error}")
-    
+
+    deep_audit = None
+    if depth == "deep":
+        deep_audit = run_deep_tls_audit(hostname, port, tls_versions)
+        if not cert_info.get("subjectName") and deep_audit.get("certificates"):
+            cert_info = deep_audit["certificates"][0]
+
     endpoint_label = f"[{hostname}]:{port}" if (is_ip and ":" in hostname and port != 443) else (f"{hostname}:{port}" if port != 443 else hostname)
     cbom = build_cyclonedx_cbom(
         hostname,
@@ -1067,12 +1698,15 @@ def generate_cbom(uri: str) -> dict:
         pqc_info,
         port=port,
         tls_versions=tls_versions,
+        scan_depth=depth,
+        deep_audit=deep_audit,
     )
     
-    return {
+    result = {
         "hostname": endpoint_label,
         "host": hostname,
         "port": port,
+        "scan_depth": depth,
         "tls_version": tls_version,
         "tls_versions": tls_versions,
         "supported_tls_versions": supported_tls_versions,
@@ -1082,3 +1716,6 @@ def generate_cbom(uri: str) -> dict:
         "cbom": cbom,
         "timestamp": datetime.now(timezone.utc).isoformat()
     }
+    if deep_audit is not None:
+        result["deep_audit"] = deep_audit
+    return result

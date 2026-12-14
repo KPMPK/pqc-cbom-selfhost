@@ -136,6 +136,67 @@ def count_user_cboms(user_id: int) -> int:
         row = db.execute("SELECT COUNT(*) AS total FROM cbom_logs WHERE user_id=?", (user_id,)).fetchone()
         return int(row["total"])
 
+def _build_cbom_summary(rep: dict, fallback_hostname: str) -> dict:
+    kex_q_level = None
+    enc_q_level = None
+    cbom_obj = rep.get("cbom") if isinstance(rep, dict) else None
+    if isinstance(cbom_obj, dict) and isinstance(cbom_obj.get("components"), list):
+        for comp in cbom_obj["components"]:
+            cname = str(comp.get("name") or "")
+            alg_p = (comp.get("cryptoProperties") or {}).get("algorithmProperties") or {}
+            q_val = alg_p.get("nistQuantumSecurityLevel")
+            if isinstance(q_val, int):
+                if cname.startswith("Key Exchange:") and kex_q_level is None:
+                    kex_q_level = q_val
+                elif cname.startswith("Encryption:") and enc_q_level is None:
+                    enc_q_level = q_val
+
+    summary = {
+        "hostname": rep.get("hostname") or fallback_hostname,
+        "port": rep.get("port") or 443,
+        "scan_depth": rep.get("scan_depth") or "fast",
+        "tls_version": rep.get("tls_version"),
+        "tls_versions": rep.get("tls_versions"),
+        "supported_tls_versions": rep.get("supported_tls_versions"),
+        "has_deprecated_tls": rep.get("has_deprecated_tls"),
+        "cipher": rep.get("cipher"),
+        "pqc": rep.get("pqc"),
+        "nist_quantum_level": kex_q_level,
+        "enc_quantum_level": enc_q_level,
+        "timestamp": rep.get("timestamp"),
+    }
+    da = rep.get("deep_audit")
+    if isinstance(da, dict):
+        compact_certs = []
+        for c in (da.get("certificates") or [])[:12]:
+            if not isinstance(c, dict):
+                continue
+            pk = c.get("publicKey") or {}
+            compact_certs.append({
+                "subjectName": c.get("subjectName"),
+                "issuerName": c.get("issuerName"),
+                "notValidAfter": c.get("notValidAfter"),
+                "expired": bool(c.get("expired")),
+                "chainRole": c.get("chainRole") or "leaf",
+                "signatureAlgorithm": c.get("signatureAlgorithm"),
+                "publicKeyLabel": pk.get("label") or pk.get("algorithm"),
+            })
+        summary["deep_audit"] = {
+            "duration_sec": da.get("duration_sec"),
+            "total_ciphers": da.get("total_ciphers", 0),
+            "unique_ciphers": da.get("unique_ciphers", 0),
+            "weak_ciphers": da.get("weak_ciphers", 0),
+            "weak_cipher_names": da.get("weak_cipher_names") or [],
+            "ciphers_by_version": da.get("ciphers_by_version") or {},
+            "supported_groups": da.get("supported_groups") or [],
+            "cert_count": da.get("cert_count", len(compact_certs)),
+            "dual_cert": bool(da.get("dual_cert")),
+            "leaf_key_types": da.get("leaf_key_types") or [],
+            "certificates": compact_certs,
+        }
+    return summary
+
+
 def list_user_cboms(user_id: int, limit: int = 5000, offset: int = 0):
     import json
     import zlib
@@ -171,32 +232,7 @@ def list_user_cboms(user_id: int, limit: int = 5000, offset: int = 0):
         if blob:
             try:
                 rep = json.loads(zlib.decompress(bytes(blob)).decode("utf-8"))
-                kex_q_level = None
-                enc_q_level = None
-                cbom_obj = rep.get("cbom") if isinstance(rep, dict) else None
-                if isinstance(cbom_obj, dict) and isinstance(cbom_obj.get("components"), list):
-                    for comp in cbom_obj["components"]:
-                        cname = str(comp.get("name") or "")
-                        alg_p = (comp.get("cryptoProperties") or {}).get("algorithmProperties") or {}
-                        q_val = alg_p.get("nistQuantumSecurityLevel")
-                        if isinstance(q_val, int):
-                            if cname.startswith("Key Exchange:") and kex_q_level is None:
-                                kex_q_level = q_val
-                            elif cname.startswith("Encryption:") and enc_q_level is None:
-                                enc_q_level = q_val
-                item["summary"] = {
-                    "hostname": rep.get("hostname") or row["hostname"],
-                    "port": rep.get("port") or 443,
-                    "tls_version": rep.get("tls_version"),
-                    "tls_versions": rep.get("tls_versions"),
-                    "supported_tls_versions": rep.get("supported_tls_versions"),
-                    "has_deprecated_tls": rep.get("has_deprecated_tls"),
-                    "cipher": rep.get("cipher"),
-                    "pqc": rep.get("pqc"),
-                    "nist_quantum_level": kex_q_level,
-                    "enc_quantum_level": enc_q_level,
-                    "timestamp": rep.get("timestamp"),
-                }
+                item["summary"] = _build_cbom_summary(rep, row["hostname"])
             except Exception:
                 pass
         result.append(item)
@@ -284,32 +320,7 @@ def list_all_cboms(limit: int = 5000):
         if blob:
             try:
                 rep = json.loads(zlib.decompress(bytes(blob)).decode("utf-8"))
-                kex_q_level = None
-                enc_q_level = None
-                cbom_obj = rep.get("cbom") if isinstance(rep, dict) else None
-                if isinstance(cbom_obj, dict) and isinstance(cbom_obj.get("components"), list):
-                    for comp in cbom_obj["components"]:
-                        cname = str(comp.get("name") or "")
-                        alg_p = (comp.get("cryptoProperties") or {}).get("algorithmProperties") or {}
-                        q_val = alg_p.get("nistQuantumSecurityLevel")
-                        if isinstance(q_val, int):
-                            if cname.startswith("Key Exchange:") and kex_q_level is None:
-                                kex_q_level = q_val
-                            elif cname.startswith("Encryption:") and enc_q_level is None:
-                                enc_q_level = q_val
-                item["summary"] = {
-                    "hostname": rep.get("hostname") or row["hostname"],
-                    "port": rep.get("port") or 443,
-                    "tls_version": rep.get("tls_version"),
-                    "tls_versions": rep.get("tls_versions"),
-                    "supported_tls_versions": rep.get("supported_tls_versions"),
-                    "has_deprecated_tls": rep.get("has_deprecated_tls"),
-                    "cipher": rep.get("cipher"),
-                    "pqc": rep.get("pqc"),
-                    "nist_quantum_level": kex_q_level,
-                    "enc_quantum_level": enc_q_level,
-                    "timestamp": rep.get("timestamp"),
-                }
+                item["summary"] = _build_cbom_summary(rep, row["hostname"])
             except Exception:
                 pass
         result.append(item)

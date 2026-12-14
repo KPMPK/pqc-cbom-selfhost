@@ -490,6 +490,16 @@ function itemMatchesFilter(item) {
     const pol = (policyInfo.label || "").toLowerCase();
     const qInfo = getEndpointNistQuantumInfo(rep, cbomReportCache.get(Number(item.id)));
     const qSearch = qInfo ? `nist level ${qInfo.level} l${qInfo.level} ${qInfo.meaning}`.toLowerCase() : "";
+    const da = rep?.deep_audit;
+    const deepSearch = da
+      ? [
+          rep?.scan_depth || "deep",
+          da.weak_ciphers > 0 ? "weak" : "",
+          da.dual_cert ? "dual cert ecdsa rsa" : "",
+          ...(da.supported_groups || []).map(g => g.name || ""),
+          ...(da.weak_cipher_names || [])
+        ].join(" ").toLowerCase()
+      : (rep?.scan_depth || "fast");
     if (
       !host.includes(q) &&
       !rootDom.includes(q) &&
@@ -497,7 +507,8 @@ function itemMatchesFilter(item) {
       !cipher.includes(q) &&
       !group.includes(q) &&
       !pol.includes(q) &&
-      !qSearch.includes(q)
+      !qSearch.includes(q) &&
+      !deepSearch.includes(q)
     ) {
       return false;
     }
@@ -518,6 +529,93 @@ function groupItemsByRootDomain(items) {
     map.get(rootDomain).items.push(item);
   }
   return Array.from(map.values());
+}
+
+function renderDeepAuditDetailsHtml(da) {
+  if (!da || typeof da !== "object") return "";
+  const sections = [];
+
+  // 1. Supported Named Groups
+  const groups = Array.isArray(da.supported_groups) ? da.supported_groups : [];
+  if (groups.length > 0) {
+    const groupChips = groups.map(g => {
+      const cls = g.is_pqc ? "deep-group-chip pqc" : "deep-group-chip";
+      return `<span class="${cls}">${escapePqcHtml(g.name)}</span>`;
+    }).join("");
+    sections.push(`
+      <div class="deep-detail-section">
+        <div class="deep-detail-heading">Supported Named Groups (${groups.length})</div>
+        <div class="deep-chip-row">${groupChips}</div>
+      </div>
+    `);
+  }
+
+  // 2. Cipher Suites by TLS Version
+  const cbv = da.ciphers_by_version && typeof da.ciphers_by_version === "object" ? da.ciphers_by_version : {};
+  const verBlocks = [];
+  for (const ver of ["1.3", "1.2", "1.1", "1.0"]) {
+    const list = Array.isArray(cbv[ver]) ? cbv[ver] : [];
+    if (!list.length) continue;
+    const rowsHtml = list.map(ce => {
+      const cname = typeof ce === "string" ? ce : (ce.name || "");
+      const isWeak = Boolean(ce && ce.weak);
+      const reasons = Array.isArray(ce?.weak_reasons) && ce.weak_reasons.length ? ce.weak_reasons.join(", ") : "";
+      const weakTag = isWeak
+        ? `<span class="deep-weak-tag" title="${escapePqcHtml(reasons || "Weak cipher")}">WEAK${reasons ? ` (${escapePqcHtml(reasons)})` : ""}</span>`
+        : "";
+      return `<div class="deep-cipher-item"><code>${escapePqcHtml(cname)}</code>${weakTag}</div>`;
+    }).join("");
+    verBlocks.push(`
+      <div class="deep-ver-group">
+        <div class="deep-ver-label">TLS ${escapePqcHtml(ver)} (${list.length} ${list.length === 1 ? "suite" : "suites"})</div>
+        ${rowsHtml}
+      </div>
+    `);
+  }
+  if (verBlocks.length > 0) {
+    const weakNote = da.weak_ciphers > 0
+      ? ` · <span style="color:var(--danger); font-weight:700;">${da.weak_ciphers} weak</span>`
+      : ` · <span style="color:var(--green); font-weight:600;">0 weak</span>`;
+    sections.push(`
+      <div class="deep-detail-section">
+        <div class="deep-detail-heading">Accepted Cipher Suites (${da.total_ciphers || 0}${weakNote})</div>
+        <div class="deep-cipher-scroll">${verBlocks.join("")}</div>
+      </div>
+    `);
+  }
+
+  // 3. Certificate Chains
+  const certs = Array.isArray(da.certificates) ? da.certificates : [];
+  if (certs.length > 0) {
+    const dualTag = da.dual_cert
+      ? `<span class="deep-group-chip pqc" style="margin-left:6px;">Dual-Cert (${escapePqcHtml((da.leaf_key_types || []).join(" + "))})</span>`
+      : "";
+    const certRows = certs.map(c => {
+      const role = String(c.chainRole || "leaf").toUpperCase();
+      const subj = String(c.subjectName || "Unknown");
+      const pk = c.publicKeyLabel || c.publicKey?.label || c.publicKey?.algorithm || "";
+      const exp = c.notValidAfter ? String(c.notValidAfter).slice(0, 10) : "";
+      const expStyle = c.expired ? ' style="color:var(--danger); font-weight:700;"' : "";
+      return `
+        <div class="deep-cert-item">
+          <span class="deep-cert-role">${escapePqcHtml(role)}</span>
+          <span class="deep-cert-subj">${escapePqcHtml(subj)}</span>
+          <span class="deep-cert-meta">${pk ? escapePqcHtml(pk) : ""}${exp ? ` · exp <span${expStyle}>${escapePqcHtml(exp)}</span>` : ""}</span>
+        </div>
+      `;
+    }).join("");
+    sections.push(`
+      <div class="deep-detail-section">
+        <div class="deep-detail-heading">X.509 Certificate Chains (${certs.length})${dualTag}</div>
+        ${certRows}
+      </div>
+    `);
+  }
+
+  if (da.duration_sec) {
+    sections.push(`<div class="deep-audit-foot">Deep Level-3 CBOM audit completed in ${escapePqcHtml(String(da.duration_sec))}s</div>`);
+  }
+  return sections.join("");
 }
 
 function buildSubdomainRow(item, groupTr, groupCb, groupItems) {
@@ -549,14 +647,32 @@ function buildSubdomainRow(item, groupTr, groupCb, groupItems) {
 
   // 2. Subdomain + Cipher subtitle column
   const tdDomain = document.createElement("td");
+  const isDeep = Boolean(rep && (rep.scan_depth === "deep" || rep.deep_audit));
+  const deepPill = isDeep ? `<span class="deep-cbom-pill" title="SSL Labs-grade Level-3 Deep Full CBOM">🔬 Deep CBOM</span>` : "";
   const cipherSub = rep?.cipher ? `<span class="domain-meta">${escapePqcHtml(rep.cipher)}</span>` : "";
+  let deepSub = "";
+  if (rep?.deep_audit) {
+    const da = rep.deep_audit;
+    const parts = [];
+    if (da.total_ciphers > 0) parts.push(`${da.total_ciphers} ciphers${da.weak_ciphers > 0 ? ` (${da.weak_ciphers} weak)` : ""}`);
+    if (Array.isArray(da.supported_groups) && da.supported_groups.length > 0) parts.push(`${da.supported_groups.length} groups`);
+    if (da.dual_cert) parts.push(`Dual Cert (${(da.leaf_key_types || []).join("+")})`);
+    else if (da.cert_count > 0) parts.push(`${da.cert_count} cert${da.cert_count > 1 ? "s" : ""}`);
+    if (parts.length > 0) {
+      deepSub = `<span class="domain-meta deep-meta-sub">${escapePqcHtml(parts.join(" · "))}</span>`;
+    }
+  }
   tdDomain.innerHTML = `
     <div class="domain-cell">
-      <a class="domain-link" href="https://${escapePqcHtml(item.hostname)}" target="_blank" rel="noopener">
-        ${escapePqcHtml(item.hostname)}
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M7 7h10v10"/></svg>
-      </a>
+      <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+        <a class="domain-link" href="https://${escapePqcHtml(item.hostname)}" target="_blank" rel="noopener">
+          ${escapePqcHtml(item.hostname)}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M7 7h10v10"/></svg>
+        </a>
+        ${deepPill}
+      </div>
       ${cipherSub}
+      ${deepSub}
     </div>
   `;
   tr.appendChild(tdDomain);
@@ -584,6 +700,7 @@ function buildSubdomainRow(item, groupTr, groupCb, groupItems) {
       const groupRowHtml = isClientPref
         ? `<div><strong>Supported PQC Group:</strong> <code>${escapePqcHtml(groupName)}</code> <span style="color:var(--text-tertiary); font-size:11px;">(if client prefers)</span></div>`
         : `<div><strong>Group:</strong> <code>${escapePqcHtml(groupName)}</code></div>`;
+      const deepDetailsHtml = rep.deep_audit ? renderDeepAuditDetailsHtml(rep.deep_audit) : "";
 
       tdPqc.innerHTML = `
         <div class="pqc-cell">
@@ -595,11 +712,12 @@ function buildSubdomainRow(item, groupTr, groupCb, groupItems) {
             <span class="policy-pill ${policyInfo.cls}">${escapePqcHtml(policyInfo.shortLabel)}</span>
           </div>
           <details class="pqc-details">
-            <summary>Show detail</summary>
-            <div class="pqc-details-box">
+            <summary>${rep.deep_audit ? "Show deep audit" : "Show detail"}</summary>
+            <div class="pqc-details-box${rep.deep_audit ? " has-deep" : ""}">
               ${groupRowHtml}
               <div><strong>Policy:</strong> ${escapePqcHtml(policyInfo.label)}</div>
               <div style="color:var(--text-tertiary); margin-top:2px;">${escapePqcHtml(detailText)}</div>
+              ${deepDetailsHtml}
             </div>
           </details>
         </div>
@@ -1257,7 +1375,8 @@ function normalizeCbomComponentProps(comp) {
   const algProps = clonedComp.cryptoProperties?.algorithmProperties;
   if (algProps) {
     if (clonedComp.name?.startsWith("Key Exchange:")) {
-      const isPqcComp = clonedComp.properties?.some(p => p.name === "pqc:supported" && p.value === "true");
+      const isPqcComp = algProps.primitive === "kem"
+        || clonedComp.properties?.some(p => p.name === "pqc:supported" && p.value === "true");
       algProps.primitive = isPqcComp ? "kem" : "key-agree";
       if (!algProps.cryptoFunctions) {
         algProps.cryptoFunctions = isPqcComp ? ["keygen", "encapsulate", "decapsulate"] : ["keygen", "keyderive"];
@@ -1368,6 +1487,7 @@ function buildCombinedCycloneDxCbom(reports) {
         "bom-ref": epRef,
         properties: [
           { name: "endpoint:hostname", value: host },
+          { name: "cbom:scan_depth", value: String(rep.scan_depth || "fast") },
           { name: "tls:version", value: String(rep.tls_version || "Unknown") },
           { name: "tls:cipher", value: String(rep.cipher || "Unknown") },
           { name: "pqc:supported", value: String(Boolean(rep.pqc?.pqc_supported)) },
@@ -1516,6 +1636,10 @@ async function generateAndPrintPqcPdfReport({ domainLabel, scopeSubtitle, items,
     let failedOrPendingCount = 0;
 
     let deprecatedTlsEndpoints = 0;
+    let deepScannedCount = 0;
+    let deepWeakEndpoints = 0;
+    let deepDualCertCount = 0;
+    const deepGroupsSet = new Set();
 
     const tlsCounts = new Map();
     const kexCounts = new Map();
@@ -1572,6 +1696,26 @@ async function generateAndPrintPqcPdfReport({ domainLabel, scopeSubtitle, items,
           classicalCount++;
         }
 
+        const da = (fullRep && fullRep.deep_audit) || rep.deep_audit || null;
+        let deepNoteSuffix = "";
+        if (da && typeof da === "object") {
+          deepScannedCount++;
+          if (da.weak_ciphers > 0) deepWeakEndpoints++;
+          if (da.dual_cert) deepDualCertCount++;
+          (da.supported_groups || []).forEach(g => {
+            if (g && g.name) deepGroupsSet.add(g.name);
+          });
+          const grpNames = (da.supported_groups || []).map(g => g.name).filter(Boolean).join(", ");
+          const deepParts = [];
+          if (da.total_ciphers > 0) deepParts.push(`${da.total_ciphers} ciphers (${da.weak_ciphers || 0} weak)`);
+          if (grpNames) deepParts.push(`Groups: ${grpNames}`);
+          if (da.dual_cert) deepParts.push(`Dual-Cert (${(da.leaf_key_types || []).join("+")})`);
+          else if (da.cert_count > 0) deepParts.push(`${da.cert_count} cert chain`);
+          if (deepParts.length > 0) {
+            deepNoteSuffix = ` [Deep CBOM: ${deepParts.join(" · ")}]`;
+          }
+        }
+
         return {
           index: idx + 1,
           hostname: item.hostname,
@@ -1585,7 +1729,9 @@ async function generateAndPrintPqcPdfReport({ domainLabel, scopeSubtitle, items,
           isPqc,
           policyCode: policyInfo.code,
           pdfPolicy: formatPdfPolicyLabel(policyInfo.code),
-          note: formatPdfNegotiationNote(rep, policyInfo, item) + (hasDeprecated ? " Warning: Deprecated TLS 1.0/1.1 is enabled (RFC 8996)." : ""),
+          note: formatPdfNegotiationNote(rep, policyInfo, item)
+            + (hasDeprecated ? " Warning: Deprecated TLS 1.0/1.1 is enabled (RFC 8996)." : "")
+            + deepNoteSuffix,
           scannedAt: formatPqcDateTime(rep.timestamp || item.finished_at || item.requested_at)
         };
       } else {
@@ -1813,6 +1959,11 @@ async function generateAndPrintPqcPdfReport({ domainLabel, scopeSubtitle, items,
                   <span>Certificate Signature Algorithms:</span>
                   <strong>${sigSummary}</strong>
                 </div>
+                ${deepScannedCount > 0 ? `
+                <div class="pdf-kv-row">
+                  <span>Deep Full CBOM Audit (${deepScannedCount} endpoint${deepScannedCount > 1 ? "s" : ""}):</span>
+                  <strong>${deepWeakEndpoints > 0 ? `<span style="color:#b91c1c;">${deepWeakEndpoints} endpoint(s) accept weak ciphers</span>` : `<span style="color:#15803d;">0 weak ciphers detected</span>`} · ${deepDualCertCount} Dual-Cert (ECDSA+RSA)${deepGroupsSet.size > 0 ? ` · Groups: ${escapePqcHtml(Array.from(deepGroupsSet).join(", "))}` : ""}</strong>
+                </div>` : ""}
                 <div class="pdf-kv-row">
                   <span>Harvest Now, Decrypt Later (HNDL) Exposure:</span>
                   <strong>${classicalCount > 0 ? `${classicalCount} endpoint(s) use classical key exchange — upgrade to TLS 1.3 Hybrid ML-KEM recommended` : "Low — All assessed endpoints support PQC Hybrid key exchange (ML-KEM)"}</strong>
@@ -2046,7 +2197,8 @@ function setPolicyFilter(filterValue) {
   renderFilteredInventoryTable();
 }
 
-async function submitDirectFqdnScan(rawText, { inputEl, portsText = "443", buttonEl, messageEl }) {
+async function submitDirectFqdnScan(rawText, { inputEl, portsText = "443", scanDepth = "fast", buttonEl, messageEl }) {
+  const depth = scanDepth === "deep" ? "deep" : "fast";
   const built = buildScanTargetList(rawText, portsText);
   if (built.error) {
     if (messageEl) {
@@ -2068,14 +2220,16 @@ async function submitDirectFqdnScan(rawText, { inputEl, portsText = "443", butto
   if (buttonEl) {
     buttonEl.disabled = true;
     buttonEl.textContent = fqdns.length === 1
-      ? `Scanning ${fqdns[0]}...`
+      ? (depth === "deep" ? `Deep auditing ${fqdns[0]}...` : `Scanning ${fqdns[0]}...`)
       : `Queueing ${fqdns.length} targets...`;
   }
   if (messageEl) {
     messageEl.className = "";
     messageEl.textContent = fqdns.length === 1
-      ? `Assessing TLS 1.3 PQC & generating CBOM for ${fqdns[0]}...`
-      : `Submitting ${fqdns.length} targets to Asset Inventory scan queue...`;
+      ? (depth === "deep"
+          ? `Running Deep Full TLS CBOM audit (~15–25s: all ciphers, Named Groups & cert chains) for ${fqdns[0]}...`
+          : `Assessing TLS 1.3 PQC & generating CBOM for ${fqdns[0]}...`)
+      : `Submitting ${fqdns.length} targets (${depth === "deep" ? "Deep Full CBOM" : "Fast PQC Scan"}) to Asset Inventory scan queue...`;
   }
 
   expandRootDomainsForUris(fqdns);
@@ -2086,14 +2240,14 @@ async function submitDirectFqdnScan(rawText, { inputEl, portsText = "443", butto
       const res = await fetch("/api/pqc/cbom", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Accept": "application/json" },
-        body: JSON.stringify({ uri: uris[0] })
+        body: JSON.stringify({ uri: uris[0], scan_depth: depth })
       });
       if (res.status === 429) {
         // Fallback to background batch queue if synchronous slot is busy
         const bRes = await fetch("/api/pqc/cbom/batch", {
           method: "POST",
           headers: { "Content-Type": "application/json", "Accept": "application/json" },
-          body: JSON.stringify({ uris })
+          body: JSON.stringify({ uris, scan_depth: depth })
         });
         const bData = await bRes.json().catch(() => ({}));
         if (!bRes.ok) throw new Error(bData.error || `HTTP ${bRes.status}`);
@@ -2108,7 +2262,7 @@ async function submitDirectFqdnScan(rawText, { inputEl, portsText = "443", butto
       const bRes = await fetch("/api/pqc/cbom/batch", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Accept": "application/json" },
-        body: JSON.stringify({ uris })
+        body: JSON.stringify({ uris, scan_depth: depth })
       });
       const bData = await bRes.json().catch(() => ({}));
       if (!bRes.ok) throw new Error(bData.error || `HTTP ${bRes.status}`);
@@ -2167,6 +2321,16 @@ document.addEventListener("DOMContentLoaded", () => {
   } catch (_) {}
 
   const directFqdnForm = document.getElementById("direct-fqdn-form");
+  const scanDepthRadios = document.querySelectorAll('input[name="scan_depth"]');
+  const syncScanDepthUi = () => {
+    scanDepthRadios.forEach(r => {
+      const lbl = r.closest(".scan-depth-option");
+      if (lbl) lbl.classList.toggle("active", r.checked);
+    });
+  };
+  scanDepthRadios.forEach(r => r.addEventListener("change", syncScanDepthUi));
+  syncScanDepthUi();
+
   if (directFqdnForm) {
     directFqdnForm.addEventListener("submit", (e) => {
       e.preventDefault();
@@ -2174,9 +2338,11 @@ document.addEventListener("DOMContentLoaded", () => {
       const portsEl = document.getElementById("direct-fqdn-ports");
       const buttonEl = document.getElementById("direct-fqdn-submit");
       const messageEl = document.getElementById("direct-fqdn-message");
+      const checkedDepth = directFqdnForm.querySelector('input[name="scan_depth"]:checked');
       submitDirectFqdnScan(inputEl ? inputEl.value : "", {
         inputEl,
         portsText: portsEl ? portsEl.value : "443",
+        scanDepth: checkedDepth ? checkedDepth.value : "fast",
         buttonEl,
         messageEl
       });
@@ -2188,11 +2354,13 @@ document.addEventListener("DOMContentLoaded", () => {
     quickScanForm.addEventListener("submit", (e) => {
       e.preventDefault();
       const inputEl = document.getElementById("inventory-quick-fqdn");
+      const depthEl = document.getElementById("inventory-quick-depth");
       const buttonEl = document.getElementById("inventory-quick-submit");
       const messageEl = document.getElementById("history-error");
       if (messageEl) messageEl.classList.add("hidden");
       submitDirectFqdnScan(inputEl ? inputEl.value : "", {
         inputEl,
+        scanDepth: depthEl ? depthEl.value : "fast",
         buttonEl,
         messageEl: {
           set textContent(v) {

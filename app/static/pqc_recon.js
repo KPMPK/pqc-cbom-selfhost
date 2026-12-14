@@ -613,16 +613,28 @@
       syncSelectAllState();
 
       const batchActionWrap = element('div', undefined, wrap);
-      batchActionWrap.style.marginTop = '1rem';
+      batchActionWrap.className = 'recon-batch-bar';
+      const depthSelect = element('select', undefined, batchActionWrap);
+      depthSelect.className = 'quick-depth-select';
+      depthSelect.setAttribute('aria-label', 'Batch CBOM Scan Depth');
+      const optFast = element('option', '⚡ Fast PQC Scan (~3s/host)', depthSelect);
+      optFast.value = 'fast';
+      optFast.selected = true;
+      const optDeep = element('option', '🔬 Deep Full CBOM (~20s/host · All Ciphers & Cert Chains)', depthSelect);
+      optDeep.value = 'deep';
+
       const batchBtn = element('button', 'Generate Asset Inventory for Selected', batchActionWrap);
       batchBtn.type = 'button';
       batchBtn.className = 'btn btn-primary';
       batchBtn.addEventListener('click', async () => {
         const selected = Array.from(table.querySelectorAll('.cbom-checkbox:checked')).map(cb => cb.value);
         if (selected.length === 0) return alert('Please select at least 1 item');
+        const chosenDepth = depthSelect.value === 'deep' ? 'deep' : 'fast';
         batchBtn.disabled = true;
         const oldText = batchBtn.textContent;
-        batchBtn.textContent = 'Queueing selected domains...';
+        batchBtn.textContent = chosenDepth === 'deep'
+          ? 'Queueing Deep Full CBOM...'
+          : 'Queueing selected domains...';
         try {
           if (window.expandRootDomainsForUris) {
             window.expandRootDomainsForUris(selected);
@@ -630,7 +642,7 @@
           const res = await fetch('/api/pqc/cbom/batch', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ uris: selected })
+            body: JSON.stringify({ uris: selected, scan_depth: chosenDepth })
           });
           if (!res.ok) throw new Error(await res.text());
           if (window.navigateToPanel) window.navigateToPanel('history');

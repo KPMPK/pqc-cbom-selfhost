@@ -421,6 +421,7 @@ class Handler(BaseHTTPRequestHandler):
             uri = data.get("uri", "")
             if not isinstance(uri, str):
                 raise ValueError("uri must be a string")
+            scan_depth = "deep" if str(data.get("scan_depth", "fast")).strip().lower() == "deep" else "fast"
         except (ValueError, json.JSONDecodeError) as exc:
             self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             return
@@ -434,7 +435,7 @@ class Handler(BaseHTTPRequestHandler):
             })
             return
         try:
-            report = cbom.generate_cbom(uri)
+            report = cbom.generate_cbom(uri, scan_depth=scan_depth)
             pqc_db.finish_cbom(cbom_id, "success", time.monotonic() - started)
             try:
                 blob = zlib.compress(json.dumps(report, ensure_ascii=False).encode("utf-8"), 6)
@@ -512,6 +513,7 @@ class Handler(BaseHTTPRequestHandler):
             if not clean_uris:
                 raise ValueError("Please select at least 1 endpoint")
             clean_uris = clean_uris[:5000]
+            scan_depth = "deep" if str(data.get("scan_depth", "fast")).strip().lower() == "deep" else "fast"
         except (ValueError, json.JSONDecodeError) as exc:
             self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
             return
@@ -531,7 +533,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 CBOM_BATCH_TRACKER[user["id"]] = new_ids
 
-        def scan_single_item(user_id: int, cbom_id: int, uri: str) -> None:
+        def scan_single_item(user_id: int, cbom_id: int, uri: str, depth: str) -> None:
             SCAN_LOCK.acquire()
             started = time.monotonic()
             try:
@@ -539,7 +541,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not existing:
                     return
                 pqc_db.start_cbom(cbom_id)
-                report = cbom.generate_cbom(uri)
+                report = cbom.generate_cbom(uri, scan_depth=depth)
                 pqc_db.finish_cbom(cbom_id, "success", time.monotonic() - started)
                 try:
                     blob = zlib.compress(json.dumps(report, ensure_ascii=False).encode("utf-8"), 6)
@@ -552,16 +554,17 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 SCAN_LOCK.release()
 
-        def batch_worker(user_id, items_to_scan):
-            with ThreadPoolExecutor(max_workers=6) as pool:
-                futures = [pool.submit(scan_single_item, user_id, cbom_id, uri) for cbom_id, uri in items_to_scan]
+        def batch_worker(user_id, items_to_scan, depth):
+            workers = 3 if depth == "deep" else 6
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futures = [pool.submit(scan_single_item, user_id, cbom_id, uri, depth) for cbom_id, uri in items_to_scan]
                 for fut in futures:
                     try:
                         fut.result()
                     except Exception:
                         pass
 
-        threading.Thread(target=batch_worker, args=(user["id"], queued_items), daemon=True).start()
+        threading.Thread(target=batch_worker, args=(user["id"], queued_items, scan_depth), daemon=True).start()
 
         self.send_json(HTTPStatus.ACCEPTED, {
             "message": f"Queued {len(queued_items)} endpoints for Asset Inventory generation",
