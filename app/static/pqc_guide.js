@@ -29,30 +29,30 @@
   const WORKFLOW_STEPS = [
     {
       id: "input",
-      shortLabel: "1. Input & Depth",
-      kicker: "STEP 1 OF 5 · ASSET ENTRY & SCAN DEPTH",
+      shortLabel: "1. Input & Discovery",
+      kicker: "STEP 1 OF 5 · ASSET ENTRY",
       title: "Direct FQDN / IP (+ Custom Ports) or Discovery",
       accent: "blue",
       nodes: ["wf-direct", "wf-recon"],
       flows: ["wf-f1", "wf-f2"],
       paragraphs: [
         "Start inside <code>Generate CBOM</code> by entering one or more <strong>FQDNs or IP addresses</strong> with custom TLS port(s) (default <code>443</code>, or any port such as <code>8443</code>; IP literals use RFC 6066 <code>-noservername</code>), or switch to <strong>Discovery</strong> to enumerate subdomains automatically.",
-        "Choose between <strong>⚡ Fast PQC Scan</strong> (~3s/host, ideal for large batches up to 5,000 targets) or <strong>🔬 Deep Full CBOM</strong> (SSL Labs-grade Level-3 enumeration of all TLS 1.0–1.3 cipher suites, 15 Named Groups, Hash OIDs, and Dual-Cert ECDSA/RSA chains)."
+        "Every <strong>Generate CBOM</strong> run automatically performs a complete SSL Labs-grade Level-3 audit: PQC ML-KEM 3-level policy, all TLS 1.0–1.3 cipher suites with <code>WEAK</code> flags, 15 Named Groups, Hash OIDs, and Dual-Cert ECDSA/RSA chains."
       ],
-      calloutLabel: "TWO SCAN DEPTHS",
-      callout: "Fast PQC Scan scales to 5,000 endpoints; Deep Full CBOM adds complete cipher, Named Group, Hash, and Dual-Cert chain auditing."
+      calloutLabel: "FULL LEVEL-3 BY DEFAULT",
+      callout: "No extra toggles needed — every single or batch scan (up to 5,000 endpoints) delivers complete CycloneDX v1.6 CBOM data."
     },
     {
       id: "probe",
-      shortLabel: "2. Active TLS & Deep Audit",
+      shortLabel: "2. Active TLS & CBOM Audit",
       kicker: "STEP 2 OF 5 · ACTIVE HANDSHAKE",
-      title: "ML-KEM Hybrid, TLS 1.0–1.3 & Deep Enumeration",
+      title: "ML-KEM Hybrid, TLS 1.0–1.3 & Full Enumeration",
       accent: "green",
       nodes: ["wf-queue", "wf-engine", "wf-target"],
       flows: ["wf-f3", "wf-f4"],
       paragraphs: [
-        "Submitted targets enter an async parallel queue (<strong>6 workers</strong> for Fast Scan, <strong>3 workers</strong> for Deep Full CBOM) so hundreds of endpoints and custom ports complete rapidly without blocking the workspace.",
-        "Powered by <strong>OpenSSL 3.5.7 + liboqs / oqsprovider</strong>, the engine transmits genuine ML-KEM hybrid key shares (<code>X25519MLKEM768</code>, <code>SecP256r1MLKEM768</code>, <code>SecP384r1MLKEM1024</code>) and probes <strong>TLS 1.0–1.3</strong>. In <strong>Deep Full CBOM</strong> mode, it also enumerates every accepted cipher suite per TLS version (flagging <code>WEAK</code> / No-FS), probes all <strong>15 Named Groups</strong>, and fetches full <strong>Dual-Cert (ECDSA + RSA)</strong> X.509 chains."
+        "Submitted targets enter an async parallel queue (<strong>4 concurrent workers</strong>) so hundreds of endpoints and custom ports complete rapidly without blocking the workspace.",
+        "Powered by <strong>OpenSSL 3.5.7 + liboqs / oqsprovider</strong>, the engine transmits genuine ML-KEM hybrid key shares (<code>X25519MLKEM768</code>, <code>SecP256r1MLKEM768</code>, <code>SecP384r1MLKEM1024</code>), enumerates every accepted cipher suite across <strong>TLS 1.0–1.3</strong> (flagging <code>WEAK</code> / No-FS), probes all <strong>15 Named Groups</strong>, and fetches full <strong>Dual-Cert (ECDSA + RSA)</strong> X.509 chains."
       ],
       calloutLabel: "SSL LABS-GRADE VERIFICATION",
       callout: "Real active TLS handshakes — no passive guessing — capturing exact cipher preference order, weak suites, and full cert chains."
@@ -76,13 +76,13 @@
       id: "inventory",
       shortLabel: "4. Asset Inventory",
       kicker: "STEP 4 OF 5 · CRYPTOGRAPHIC INVENTORY",
-      title: "Root-Domain Grouping, Deep Audit Drawer & Filters",
+      title: "Root-Domain Grouping, Audit Drawer & Filters",
       accent: "blue",
       nodes: ["wf-engine", "wf-inventory"],
       flows: ["wf-f7"],
       paragraphs: [
-        "Every completed assessment is grouped by <strong>Root Domain</strong> inside <code>Asset Inventory</code> — showing per-port <strong>TLS 1.0–1.3 chips</strong> (red warnings on deprecated TLS 1.0/1.1), PQC policy badges, and a <strong>🔬 Deep CBOM</strong> badge with an interactive <strong>Show deep audit</strong> drawer listing all Named Groups, Cipher Suites (with <code>WEAK</code> tags), and X.509 Certificate Chains.",
-        "Use the Quick Scan bar (Fast or Deep) to scan new targets inline, or click the left sidebar <strong>Inventory Filter</strong> to isolate <code>PQC only</code>, <code>PQC first</code>, <code>Client-driven PQC</code>, or <code>Classical Only</code> endpoints in one click."
+        "Every completed assessment is grouped by <strong>Root Domain</strong> inside <code>Asset Inventory</code> — showing per-port <strong>TLS 1.0–1.3 chips</strong> (red warnings on deprecated TLS 1.0/1.1), PQC policy badges, cipher/group/Dual-Cert summaries, and an interactive <strong>Show detail</strong> drawer listing all Named Groups, Cipher Suites (with <code>WEAK</code> tags), and X.509 Certificate Chains.",
+        "Use the Quick Generate CBOM bar to scan new targets inline, or click the left sidebar <strong>Inventory Filter</strong> to isolate <code>PQC only</code>, <code>PQC first</code>, <code>Client-driven PQC</code>, or <code>Classical Only</code> endpoints in one click."
       ],
       calloutLabel: "ENTERPRISE VISIBILITY",
       callout: "Search by domain, cipher, weak suites, Dual-Cert, or Named Group — and switch to Tab 4 for the NIST Quantum Levels (0–5) reference."
@@ -91,13 +91,13 @@
       id: "deliverables",
       shortLabel: "5. CBOM 1.6 & Report",
       kicker: "STEP 5 OF 5 · AUDIT-READY OUTPUT",
-      title: "Level-2 / Level-3 CycloneDX 1.6 CBOM & Report",
+      title: "Level-3 CycloneDX 1.6 CBOM & Report",
       accent: "purple",
       nodes: ["wf-inventory", "wf-cbom", "wf-pdf"],
       flows: ["wf-f8", "wf-f9"],
       paragraphs: [
-        "Export schema-validated <strong>CycloneDX v1.6 CBOM JSON</strong> covering all <strong>4 official asset types</strong>: <code>protocol</code> (TLS 1.0–1.3 + negotiated or full enumerated <code>cipherSuites</code>), <code>algorithm</code> (KEM, ECDHE/DH/RSA, AEAD/CBC/3DES, Hash digests with official <strong>OIDs</strong>, <code>classicalSecurityLevel</code>, and <code>nistQuantumSecurityLevel</code>), X.509 <code>certificate</code> (leaf or full dual ECDSA/RSA chains), and <code>related-crypto-material</code> (subject public keys).",
-        "Click <strong>Download Report</strong> to generate presentation-ready English A4 PDF reports with PQC readiness, NIST Quantum Levels, deprecated TLS 1.0/1.1 exposure, and Deep Full CBOM cipher/weakness summaries."
+        "Export schema-validated <strong>Level-3 CycloneDX v1.6 CBOM JSON</strong> covering all <strong>4 official asset types</strong>: <code>protocol</code> (TLS 1.0–1.3 + full enumerated <code>cipherSuites</code>), <code>algorithm</code> (KEM, ECDHE/DH/RSA, AEAD/CBC/3DES, Hash digests with official <strong>OIDs</strong>, <code>classicalSecurityLevel</code>, and <code>nistQuantumSecurityLevel</code>), X.509 <code>certificate</code> (full dual ECDSA/RSA chains), and <code>related-crypto-material</code> (subject public keys).",
+        "Click <strong>Download Report</strong> to generate presentation-ready English A4 PDF reports with PQC readiness, NIST Quantum Levels, deprecated TLS 1.0/1.1 exposure, and full weak-cipher / Dual-Cert summaries."
       ],
       calloutLabel: "ECOSYSTEM INTEROPERABILITY",
       callout: "Zero-warning CycloneDX 1.6 compliance — ready for sbomify, OWASP CycloneDX Sunshine, CBOMkit, and GRC pipelines."
@@ -257,10 +257,10 @@
       flows: ["d3-f-nat-sel", "d3-f-hh-sel", "d3-f-sel-batch"],
       paragraphs: [
         "Discovered subdomains and custom TLS ports from either <strong>Built-in Fast Recon</strong> or <strong>XC Recon</strong> appear directly in your discovery job table, ready for individual or bulk selection without losing your picks during live updates.",
-        "Choose <strong>⚡ Fast PQC Scan</strong> (6 workers, up to 5,000 targets) or <strong>🔬 Deep Full CBOM</strong> (3 workers · all ciphers, Named Groups &amp; Dual-Cert chains) right next to the action button, then launch the batch queue and track progress live in <code>Asset Inventory</code>."
+        "Click <strong>Generate CBOM for Selected</strong> to launch full Level-3 CBOM assessments (all ciphers, 15 Named Groups &amp; Dual-Cert chains) across up to <strong>5,000 targets</strong> in parallel and track progress live in <code>Asset Inventory</code>."
       ],
       calloutLabel: "BUILT FOR LARGE ESTATES",
-      callout: "Proven on live enterprise domains with 100+ active subdomains running Deep Full CBOM in parallel."
+      callout: "Proven on live enterprise domains with 100+ active subdomains running full Level-3 CBOM audits in parallel."
     }
   ];
 
@@ -308,10 +308,10 @@
       flows: ["d3-f-hh-sel", "d3-f-sel-batch"],
       paragraphs: [
         "Discovered subdomains and custom TLS ports from <strong>XC Recon</strong> appear directly in your discovery job table, ready for individual or bulk selection without losing your picks during live status updates.",
-        "Pick <strong>⚡ Fast PQC Scan</strong> (6 workers, up to 5,000 targets) or <strong>🔬 Deep Full CBOM</strong> (3 workers · all ciphers, 15 Named Groups &amp; Dual-Cert chains), then click <strong>Generate Asset Inventory for Selected</strong> to stream live results into <code>Asset Inventory</code>."
+        "Click <strong>Generate CBOM for Selected</strong> to launch full Level-3 CBOM assessments (all ciphers, 15 Named Groups &amp; Dual-Cert chains) across up to <strong>5,000 targets</strong> in parallel and stream live results into <code>Asset Inventory</code>."
       ],
       calloutLabel: "BUILT FOR LARGE ESTATES",
-      callout: "Proven on live enterprise domains with 100+ active subdomains running Deep Full CBOM in parallel."
+      callout: "Proven on live enterprise domains with 100+ active subdomains running full Level-3 CBOM audits in parallel."
     }
   ];
 
@@ -347,9 +347,9 @@
       badgeCls: "l2",
       benchmark: "Hardness ≥ collision search on SHA-256 / SHA3-256",
       algs: ["SHA-256", "ML-DSA-44 (FIPS 204)"],
-      tlsStatus: "Yes · Deep CBOM Hash",
+      tlsStatus: "Yes · Hash Digest",
       tlsCls: "yes",
-      tlsNote: "Emitted for SHA-256 cipher digests in Deep Full CBOM; also used by future ML-DSA-44 certs"
+      tlsNote: "Emitted for SHA-256 cipher digests in CBOM JSON; also used by future ML-DSA-44 certs"
     },
     {
       level: 3,
@@ -367,9 +367,9 @@
       benchmark: "Hardness ≥ collision search on SHA-384 / SHA3-384",
       algs: ["SHA-384"],
       algNote: "No NIST FIPS 203 / 204 / 205 PQC KEX or Signature is defined at Category 4",
-      tlsStatus: "Yes · Deep CBOM Hash",
+      tlsStatus: "Yes · Hash Digest",
       tlsCls: "yes",
-      tlsNote: "Emitted for SHA-384 cipher digests in Deep Full CBOM; PQC KEX jumps from Level 3 to Level 5"
+      tlsNote: "Emitted for SHA-384 cipher digests in CBOM JSON; PQC KEX jumps from Level 3 to Level 5"
     },
     {
       level: 5,
@@ -780,8 +780,8 @@
     drawNodeCard(layerNodes, {
       id: "wf-queue", x: 272, y: 66, w: 218, h: 86,
       title: "Parallel Scan Queue",
-      lines: ["6 Fast / 3 Deep workers", "Batch up to 5,000 endpoints"],
-      badge: "Fast (~3s) · Deep (Level-3)",
+      lines: ["4 concurrent TLS workers", "Batch up to 5,000 endpoints"],
+      badge: "Async Background Queue",
       badgeColor: COLORS.blue,
       accentStroke: COLORS.blue,
       highlighted: activeStep && isNodeOn("wf-queue"),
@@ -793,7 +793,7 @@
       id: "wf-engine", x: 272, y: 184, w: 218, h: 106,
       title: "OpenSSL 3.5.7 + oqsprovider",
       lines: ["ML-KEM + 15 Named Groups", "TLS 1.0–1.3 + All Ciphers", "Dual-Cert X.509 & Hash OIDs"],
-      badge: "Fast & Deep Audit",
+      badge: "Full TLS & PQC Audit",
       badgeColor: COLORS.green,
       accentStroke: COLORS.green,
       highlighted: activeStep && isNodeOn("wf-engine"),
@@ -804,7 +804,7 @@
     drawNodeCard(layerNodes, {
       id: "wf-inventory", x: 272, y: 326, w: 218, h: 98,
       title: "Asset Inventory",
-      lines: ["Grouped by Root Domain", "TLS chips + Deep Audit drawer", "Hierarchical policy filter"],
+      lines: ["Grouped by Root Domain", "TLS chips + Full Audit drawer", "Hierarchical policy filter"],
       badge: "Multi-Domain View",
       badgeColor: COLORS.blue,
       accentStroke: COLORS.blue,
@@ -934,7 +934,7 @@
       id: "wf-cbom", x: 550, y: 310, w: 176, h: 118,
       title: "CycloneDX 1.6 CBOM",
       lines: ["4 asset types + OIDs", "nistQuantumSecurityLevel", "All Ciphers · Hash · Chains", "sbomify & CBOMkit ready"],
-      badge: "Level-2 / Level-3 CBOM",
+      badge: "Level-3 CBOM JSON",
       badgeColor: COLORS.green,
       accentStroke: COLORS.green,
       highlighted: activeStep && isNodeOn("wf-cbom"),
@@ -1346,8 +1346,8 @@
       drawNodeCard(layerNodes, {
         id: "d3-batch", x: 734, y: 262, w: 156, h: 106,
         title: "Batch CBOM Queue",
-        lines: ["Up to 5,000 endpoints", "Fast (6w) or Deep (3w)", "Streams to Inventory"],
-        badge: "Fast / Deep Assess",
+        lines: ["Up to 5,000 endpoints", "4 parallel TLS workers", "Streams to Inventory"],
+        badge: "Generate CBOM",
         badgeColor: COLORS.blue,
         accentStroke: COLORS.blue,
         highlighted: activeStep && isNodeOn("d3-batch"),
@@ -1538,8 +1538,8 @@
     drawNodeCard(layerNodes, {
       id: "d3-batch", x: 734, y: 260, w: 156, h: 102,
       title: "Batch CBOM Queue",
-      lines: ["Up to 5,000 endpoints", "Fast (6w) or Deep (3w)", "Streams to Inventory"],
-      badge: "Fast / Deep Assess",
+      lines: ["Up to 5,000 endpoints", "4 parallel TLS workers", "Streams to Inventory"],
+      badge: "Generate CBOM",
       badgeColor: COLORS.blue,
       accentStroke: COLORS.blue,
       highlighted: isNodeOn("d3-batch"),
@@ -1660,12 +1660,12 @@
     const grid = el("div", { className: "fs-nist-summary-grid" });
 
     const leftCard = el("div", { className: "fs-nist-info-card" });
-    leftCard.appendChild(el("h4", { className: "fs-nist-info-title" }, "Key Takeaways: Odd vs. Even Levels in Fast & Deep CBOM"));
+    leftCard.appendChild(el("h4", { className: "fs-nist-info-title" }, "Key Takeaways: Odd vs. Even Levels in Level-3 CBOM"));
     const ul = el("ul", { className: "fs-nist-info-list" });
     const li1 = el("li");
     li1.innerHTML = "<strong>Odd levels (1, 3, 5)</strong> benchmark against <strong>AES-128 / 192 / 256</strong> key search — covering all <strong>ML-KEM (FIPS 203)</strong> key exchanges and TLS symmetric ciphers (<code>AES</code>, <code>ChaCha20</code>).";
     const li2 = el("li");
-    li2.innerHTML = "<strong>Even levels (2, 4)</strong> benchmark against <strong>SHA-256 / SHA-384</strong> collision search — in <strong>Deep Full CBOM</strong>, standalone Hash components emit <code>SHA-256 = Level 2</code> and <code>SHA-384 = Level 4</code> (while no NIST FIPS PQC KEX uses Level 4).";
+    li2.innerHTML = "<strong>Even levels (2, 4)</strong> benchmark against <strong>SHA-256 / SHA-384</strong> collision search — standalone Hash components in every CBOM emit <code>SHA-256 = Level 2</code> and <code>SHA-384 = Level 4</code> (while no NIST FIPS PQC KEX uses Level 4).";
     const li3 = el("li");
     li3.innerHTML = "<strong>Independent grading in CycloneDX v1.6:</strong> every <code>algorithm</code> component carries its own <code>nistQuantumSecurityLevel</code>, <code>classicalSecurityLevel</code>, and official <strong>OID</strong> — grading Key Exchange, Encryption, Hash Digests, and X.509 Signatures separately.";
     ul.appendChild(li1);
@@ -1726,10 +1726,10 @@
         note: "Triggered when all 11 ML-KEM groups fail (or in Probe 3) to capture the exact classical group, OID, and legacy TLS exposure."
       },
       {
-        badge: "Deep Full CBOM (Level-3)",
+        badge: "Full CBOM Audit (Level-3)",
         badgeCls: "l5",
         chips: ["All TLS 1.0–1.3 Ciphers", "WEAK / No-FS Flags", "15 Named Groups (+X448, ffdhe3072)", "SHA-256/384/512/1 & MD5", "Dual-Cert ECDSA + RSA Chains"],
-        note: "SSL Labs-grade audit mode: enumerates every accepted cipher suite in server-preference order, probes all 15 PQC + classical groups, emits Hash OIDs (Levels 0/2/4/5), and extracts complete Leaf → Intermediate → Root X.509 chains."
+        note: "Included automatically in every Generate CBOM run: enumerates every accepted cipher suite in server-preference order, probes all 15 PQC + classical groups, emits Hash OIDs (Levels 0/2/4/5), and extracts complete Leaf → Intermediate → Root X.509 chains."
       },
       {
         badge: "Why ML-KEM Only?",
@@ -1854,7 +1854,7 @@
         const s = WORKFLOW_STEPS[state.wfStep];
         return {
           headline: "Harvest now, decrypt later. Which endpoints are ready?",
-          subtitle: "Discover TLS assets across any port, choose Fast PQC Scan or Deep Full CBOM (Level-3), classify server policy, and export CycloneDX 1.6 CBOMs.",
+          subtitle: "Discover TLS assets across any port, run full ML-KEM & TLS 1.0–1.3 cipher/certificate audits, classify server policy, and export CycloneDX 1.6 CBOMs.",
           kicker: s.kicker,
           title: s.title,
           accent: s.accent,
@@ -1868,13 +1868,13 @@
       }
       return {
         headline: "Harvest now, decrypt later. Which endpoints are ready?",
-        subtitle: "Discover TLS assets across any port, choose Fast PQC Scan or Deep Full CBOM (Level-3), classify server policy, and export CycloneDX 1.6 CBOMs.",
+        subtitle: "Discover TLS assets across any port, run full ML-KEM & TLS 1.0–1.3 cipher/certificate audits, classify server policy, and export CycloneDX 1.6 CBOMs.",
         kicker: "END-TO-END PLATFORM",
         title: "PQC Readiness & CBOM Generator",
         accent: "red",
         paragraphs: [
           "<strong>Cryptographic Bill of Materials (CBOM) Generator</strong> actively assesses internet-facing and internal TLS endpoints across standard or custom ports for Post-Quantum Cryptography (NIST FIPS 203 ML-KEM) readiness and deprecated TLS 1.0/1.1 exposure.",
-          "Choose <strong>⚡ Fast PQC Scan</strong> (~3s/host, 6 workers, up to 5,000 targets) or <strong>🔬 Deep Full CBOM</strong> (Level-3 SSL Labs-grade audit: all TLS 1.0–1.3 ciphers with <code>WEAK</code> flags, 15 Named Groups, Hash OIDs, and Dual-Cert ECDSA+RSA chains), then export <strong>CycloneDX v1.6 CBOM JSON</strong> and <strong>Executive A4 PDF reports</strong>."
+          "Every <strong>Generate CBOM</strong> run performs a full SSL Labs-grade Level-3 audit — enumerating all TLS 1.0–1.3 cipher suites with <code>WEAK</code> flags, 15 Named Groups, Hash OIDs, and Dual-Cert ECDSA+RSA chains — then exports <strong>CycloneDX v1.6 CBOM JSON</strong> and <strong>Executive A4 PDF reports</strong>."
         ],
         calloutLabel: "INTERACTIVE PRESENTATION TIP",
         callout: "Click any component in the diagram to inspect that stage, or launch the 5-step Guided Walkthrough below.",
@@ -1914,7 +1914,7 @@
           "<strong>Level 0</strong> flags quantum-vulnerable classical cryptography (RSA, ECDSA, X25519, ECDHE). <strong>Levels 1–5</strong> map directly to NIST PQC security strength categories, paired alongside <code>classicalSecurityLevel</code> (in bits per NIST SP 800-57)."
         ],
         calloutLabel: "PRESENTATION SUMMARY",
-        callout: "TLS Key Exchange (ML-KEM) & symmetric ciphers use odd levels (1, 3, 5). Deep Full CBOM also emits Hash digests on even levels (SHA-256 = Level 2, SHA-384 = Level 4)."
+        callout: "TLS Key Exchange (ML-KEM) & symmetric ciphers use odd levels (1, 3, 5). Standalone Hash digests in CBOM JSON emit even levels (SHA-256 = Level 2, SHA-384 = Level 4)."
       };
     }
 

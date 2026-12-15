@@ -451,11 +451,11 @@ def build_cyclonedx_cbom(
     pqc_info: dict,
     port: int = 443,
     tls_versions: dict | None = None,
-    scan_depth: str = "fast",
+    scan_depth: str = "deep",
     deep_audit: dict | None = None,
 ) -> dict:
-    """Generate a valid CycloneDX 1.6 CBOM with Cryptography extensions (Fast Level-2 or Deep Level-3)."""
-    is_deep = (scan_depth == "deep") and isinstance(deep_audit, dict)
+    """Generate a valid CycloneDX 1.6 CBOM (Level-3 Full TLS Audit) with Cryptography extensions."""
+    is_deep = isinstance(deep_audit, dict)
     endpoint_display = f"[{hostname}]:{port}" if (":" in hostname and port != 443) else (f"{hostname}:{port}" if port != 443 else hostname)
     bom_ref_host = f"{hostname}-{port}" if port != 443 else hostname
     bom_ref_target = f"pkg:generic/endpoint/{bom_ref_host}@latest"
@@ -1612,9 +1612,9 @@ def run_deep_tls_audit(hostname: str, port: int, tls_versions: dict) -> dict:
     }
 
 
-def generate_cbom(uri: str, scan_depth: str = "fast") -> dict:
-    """Main entrypoint to generate CBOM for a given URI (scan_depth='fast' or 'deep')."""
-    depth = "deep" if str(scan_depth or "").strip().lower() == "deep" else "fast"
+def generate_cbom(uri: str, scan_depth: str = "deep") -> dict:
+    """Main entrypoint to generate a full Level-3 CycloneDX v1.6 CBOM for a given URI."""
+    depth = "deep"
     if "://" not in uri:
         uri = "https://" + uri.strip()
     parsed = urlparse(uri)

@@ -613,7 +613,7 @@ function renderDeepAuditDetailsHtml(da) {
   }
 
   if (da.duration_sec) {
-    sections.push(`<div class="deep-audit-foot">Deep Level-3 CBOM audit completed in ${escapePqcHtml(String(da.duration_sec))}s</div>`);
+    sections.push(`<div class="deep-audit-foot">Full CBOM TLS audit completed in ${escapePqcHtml(String(da.duration_sec))}s</div>`);
   }
   return sections.join("");
 }
@@ -647,8 +647,6 @@ function buildSubdomainRow(item, groupTr, groupCb, groupItems) {
 
   // 2. Subdomain + Cipher subtitle column
   const tdDomain = document.createElement("td");
-  const isDeep = Boolean(rep && (rep.scan_depth === "deep" || rep.deep_audit));
-  const deepPill = isDeep ? `<span class="deep-cbom-pill" title="SSL Labs-grade Level-3 Deep Full CBOM">🔬 Deep CBOM</span>` : "";
   const cipherSub = rep?.cipher ? `<span class="domain-meta">${escapePqcHtml(rep.cipher)}</span>` : "";
   let deepSub = "";
   if (rep?.deep_audit) {
@@ -669,7 +667,6 @@ function buildSubdomainRow(item, groupTr, groupCb, groupItems) {
           ${escapePqcHtml(item.hostname)}
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 17L17 7M7 7h10v10"/></svg>
         </a>
-        ${deepPill}
       </div>
       ${cipherSub}
       ${deepSub}
@@ -712,7 +709,7 @@ function buildSubdomainRow(item, groupTr, groupCb, groupItems) {
             <span class="policy-pill ${policyInfo.cls}">${escapePqcHtml(policyInfo.shortLabel)}</span>
           </div>
           <details class="pqc-details">
-            <summary>${rep.deep_audit ? "Show deep audit" : "Show detail"}</summary>
+            <summary>Show detail</summary>
             <div class="pqc-details-box${rep.deep_audit ? " has-deep" : ""}">
               ${groupRowHtml}
               <div><strong>Policy:</strong> ${escapePqcHtml(policyInfo.label)}</div>
@@ -1712,7 +1709,7 @@ async function generateAndPrintPqcPdfReport({ domainLabel, scopeSubtitle, items,
           if (da.dual_cert) deepParts.push(`Dual-Cert (${(da.leaf_key_types || []).join("+")})`);
           else if (da.cert_count > 0) deepParts.push(`${da.cert_count} cert chain`);
           if (deepParts.length > 0) {
-            deepNoteSuffix = ` [Deep CBOM: ${deepParts.join(" · ")}]`;
+            deepNoteSuffix = ` [CBOM Audit: ${deepParts.join(" · ")}]`;
           }
         }
 
@@ -1961,7 +1958,7 @@ async function generateAndPrintPqcPdfReport({ domainLabel, scopeSubtitle, items,
                 </div>
                 ${deepScannedCount > 0 ? `
                 <div class="pdf-kv-row">
-                  <span>Deep Full CBOM Audit (${deepScannedCount} endpoint${deepScannedCount > 1 ? "s" : ""}):</span>
+                  <span>Full CBOM Cryptographic Audit (${deepScannedCount} endpoint${deepScannedCount > 1 ? "s" : ""}):</span>
                   <strong>${deepWeakEndpoints > 0 ? `<span style="color:#b91c1c;">${deepWeakEndpoints} endpoint(s) accept weak ciphers</span>` : `<span style="color:#15803d;">0 weak ciphers detected</span>`} · ${deepDualCertCount} Dual-Cert (ECDSA+RSA)${deepGroupsSet.size > 0 ? ` · Groups: ${escapePqcHtml(Array.from(deepGroupsSet).join(", "))}` : ""}</strong>
                 </div>` : ""}
                 <div class="pdf-kv-row">
@@ -2197,8 +2194,7 @@ function setPolicyFilter(filterValue) {
   renderFilteredInventoryTable();
 }
 
-async function submitDirectFqdnScan(rawText, { inputEl, portsText = "443", scanDepth = "fast", buttonEl, messageEl }) {
-  const depth = scanDepth === "deep" ? "deep" : "fast";
+async function submitDirectFqdnScan(rawText, { inputEl, portsText = "443", buttonEl, messageEl }) {
   const built = buildScanTargetList(rawText, portsText);
   if (built.error) {
     if (messageEl) {
@@ -2220,16 +2216,14 @@ async function submitDirectFqdnScan(rawText, { inputEl, portsText = "443", scanD
   if (buttonEl) {
     buttonEl.disabled = true;
     buttonEl.textContent = fqdns.length === 1
-      ? (depth === "deep" ? `Deep auditing ${fqdns[0]}...` : `Scanning ${fqdns[0]}...`)
+      ? `Generating CBOM for ${fqdns[0]}...`
       : `Queueing ${fqdns.length} targets...`;
   }
   if (messageEl) {
     messageEl.className = "";
     messageEl.textContent = fqdns.length === 1
-      ? (depth === "deep"
-          ? `Running Deep Full TLS CBOM audit (~15–25s: all ciphers, Named Groups & cert chains) for ${fqdns[0]}...`
-          : `Assessing TLS 1.3 PQC & generating CBOM for ${fqdns[0]}...`)
-      : `Submitting ${fqdns.length} targets (${depth === "deep" ? "Deep Full CBOM" : "Fast PQC Scan"}) to Asset Inventory scan queue...`;
+      ? `Running full TLS & PQC CBOM audit (all ciphers, Named Groups & cert chains) for ${fqdns[0]}...`
+      : `Submitting ${fqdns.length} targets to the Asset Inventory CBOM queue...`;
   }
 
   expandRootDomainsForUris(fqdns);
@@ -2240,14 +2234,14 @@ async function submitDirectFqdnScan(rawText, { inputEl, portsText = "443", scanD
       const res = await fetch("/api/pqc/cbom", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Accept": "application/json" },
-        body: JSON.stringify({ uri: uris[0], scan_depth: depth })
+        body: JSON.stringify({ uri: uris[0] })
       });
       if (res.status === 429) {
         // Fallback to background batch queue if synchronous slot is busy
         const bRes = await fetch("/api/pqc/cbom/batch", {
           method: "POST",
           headers: { "Content-Type": "application/json", "Accept": "application/json" },
-          body: JSON.stringify({ uris, scan_depth: depth })
+          body: JSON.stringify({ uris })
         });
         const bData = await bRes.json().catch(() => ({}));
         if (!bRes.ok) throw new Error(bData.error || `HTTP ${bRes.status}`);
@@ -2262,7 +2256,7 @@ async function submitDirectFqdnScan(rawText, { inputEl, portsText = "443", scanD
       const bRes = await fetch("/api/pqc/cbom/batch", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Accept": "application/json" },
-        body: JSON.stringify({ uris, scan_depth: depth })
+        body: JSON.stringify({ uris })
       });
       const bData = await bRes.json().catch(() => ({}));
       if (!bRes.ok) throw new Error(bData.error || `HTTP ${bRes.status}`);
@@ -2321,16 +2315,6 @@ document.addEventListener("DOMContentLoaded", () => {
   } catch (_) {}
 
   const directFqdnForm = document.getElementById("direct-fqdn-form");
-  const scanDepthRadios = document.querySelectorAll('input[name="scan_depth"]');
-  const syncScanDepthUi = () => {
-    scanDepthRadios.forEach(r => {
-      const lbl = r.closest(".scan-depth-option");
-      if (lbl) lbl.classList.toggle("active", r.checked);
-    });
-  };
-  scanDepthRadios.forEach(r => r.addEventListener("change", syncScanDepthUi));
-  syncScanDepthUi();
-
   if (directFqdnForm) {
     directFqdnForm.addEventListener("submit", (e) => {
       e.preventDefault();
@@ -2338,11 +2322,9 @@ document.addEventListener("DOMContentLoaded", () => {
       const portsEl = document.getElementById("direct-fqdn-ports");
       const buttonEl = document.getElementById("direct-fqdn-submit");
       const messageEl = document.getElementById("direct-fqdn-message");
-      const checkedDepth = directFqdnForm.querySelector('input[name="scan_depth"]:checked');
       submitDirectFqdnScan(inputEl ? inputEl.value : "", {
         inputEl,
         portsText: portsEl ? portsEl.value : "443",
-        scanDepth: checkedDepth ? checkedDepth.value : "fast",
         buttonEl,
         messageEl
       });
@@ -2354,13 +2336,11 @@ document.addEventListener("DOMContentLoaded", () => {
     quickScanForm.addEventListener("submit", (e) => {
       e.preventDefault();
       const inputEl = document.getElementById("inventory-quick-fqdn");
-      const depthEl = document.getElementById("inventory-quick-depth");
       const buttonEl = document.getElementById("inventory-quick-submit");
       const messageEl = document.getElementById("history-error");
       if (messageEl) messageEl.classList.add("hidden");
       submitDirectFqdnScan(inputEl ? inputEl.value : "", {
         inputEl,
-        scanDepth: depthEl ? depthEl.value : "fast",
         buttonEl,
         messageEl: {
           set textContent(v) {
