@@ -4,15 +4,15 @@ Self-hosted **Post-Quantum Cryptography (PQC) Readiness & Cryptographic Bill of 
 
 ---
 
-## 🎬 Demo Video Walkthrough (English Voiceover · 7m 24s)
+## 🎬 Demo Video Walkthrough (1080p Studio Demo · English Voiceover · 2m 51s)
 
-https://github.com/user-attachments/assets/db4153d2-fa61-410e-a711-cb59fd0fce7d
+[![Watch PQC Readiness & CBOM Generator Studio Demo](docs/demo-thumbnail.png)](https://github.com/KPMPK/pqc-cbom-selfhost/releases/download/v1.0-demo/pqc-cbom-demo-1080p.mp4)
 
-- **Watch / Download 1080p HD (36 MB · GitHub Release):** [`pqc-cbom-demo-1080p.mp4`](https://github.com/KPMPK/pqc-cbom-selfhost/releases/download/v1.0-demo/pqc-cbom-demo-1080p.mp4)
-- **Compact MP4 inside Repo (9.7 MB):** [`docs/pqc-cbom-demo-en.mp4`](docs/pqc-cbom-demo-en.mp4)
+- **Watch / Download 1080p HD (13.1 MB · GitHub Release):** [`pqc-cbom-demo-1080p.mp4`](https://github.com/KPMPK/pqc-cbom-selfhost/releases/download/v1.0-demo/pqc-cbom-demo-1080p.mp4)
+- **Compact MP4 inside Repo (6.4 MB):** [`docs/pqc-cbom-demo-en.mp4`](docs/pqc-cbom-demo-en.mp4)
 - **English Subtitles & Script:** [`docs/pqc-cbom-demo-en.srt`](docs/pqc-cbom-demo-en.srt) · [`docs/pqc-cbom-demo-en-script.txt`](docs/pqc-cbom-demo-en-script.txt)
 
-*Covers: Direct FQDN + **Deep Full CBOM** scan, inline CycloneDX v1.6 JSON inspection, Single & Multi-Domain A4 PDF Assessment Reports, **XC Recon (BYOK)** import of 134 live subdomains, real-time parallel queue, Deep Audit (PQC vs. Classical Only Dual-Cert), and Policy Filtering.*
+*Covers: Unified Level-3 **Generate CBOM** batch scan (`f5.com`, `google.com`, `facebook.com`, `github.com`), PQC Hybrid (`X25519MLKEM768`) vs. **Classical Only** (`github.com`) inspection with Supported Named Groups & TLS 1.0/1.1 warnings, inline **CycloneDX v1.6 JSON** audit (all 4 asset types + official OIDs + NIST Quantum Security Levels), **Multi-Domain A4 PDF Assessment Report**, and **XC Recon (BYOK)** subdomain discovery + 134-endpoint parallel CBOM scan with Policy Filtering.*
 
 ---
 

@@ -1,99 +1,47 @@
 1
-00:00:00,500 --> 00:00:10,460
-Welcome to the PQC Readiness and CBOM Generator. Assess targets directly by FQDN or IP, or switch to XC Recon for subdomain discovery.
+00:00:00,300 --> 00:00:15,060
+Welcome to the PQC Readiness and CBOM Generator. Enter one or more domains — here, F5, Google, Facebook, and GitHub on port 443 — and click Generate CBOM to launch a full Level 3 audit.
 
 2
-00:00:14,500 --> 00:00:24,220
-Let's start in Direct FQDN mode and enter three domains separated by commas — Google, Facebook, and F5 — on port 443.
+00:00:16,000 --> 00:00:25,240
+All four domains finish in seconds inside Asset Inventory — grouped by root domain with TLS version chips and PQC policy verdicts.
 
 3
-00:00:28,000 --> 00:00:32,656
-Select Deep Full CBOM for a Level 3 audit, then launch the scan.
+00:00:26,200 --> 00:00:35,824
+F5 shows PQC first with X25519MLKEM768, six clean ciphers with zero weak suites, and its four-cert chain.
 
 4
-00:00:35,000 --> 00:00:49,229
-All three finish in seconds. F5, Facebook, and Google all support PQC first with X25519MLKEM768, while Facebook and Google flag TLS 1.0 and 1.1.
+00:00:36,800 --> 00:00:48,972
+Google supports X25519MLKEM768 and MLKEM1024, while flagging 31 ciphers with nine weak suites, legacy TLS, and a Dual-Cert chain.
 
 5
-00:00:50,300 --> 00:01:00,332
-Click Show deep audit on www.f5.com to see four named groups, six strong ciphers with zero weak suites, and the full four-certificate chain.
+00:00:49,700 --> 00:01:03,284
+By contrast, GitHub is clearly flagged as Classical Only — using X25519 and P-256 with no ML-KEM, leaving sessions exposed to quantum harvest attacks.
 
 6
-00:01:02,800 --> 00:01:14,920
-Click CBOM to inspect the CycloneDX 1.6 JSON inline — complete with official OIDs, NIST Quantum Levels, cipher suites, and certificate fingerprints — then download the file.
+00:01:04,400 --> 00:01:21,296
+Click CBOM on any endpoint to inspect the schema-validated CycloneDX 1.6 JSON inline — complete with official algorithm OIDs, NIST Quantum Security Levels, standalone Hash digests, full cipher suites, and X.509 certificate chains.
 
 7
-00:01:17,500 --> 00:01:28,348
-Inside the downloaded JSON, every asset is structured cleanly — from ML-KEM and classical key exchange to public keys and every intermediate certificate in the chain.
+00:01:25,500 --> 00:01:35,604
+Use the sidebar filter to isolate Classical Only targets like GitHub in one click, or select all domains to export a consolidated PDF report or CBOM bundle.
 
 8
-00:01:32,800 --> 00:01:44,752
-Back in Asset Inventory, Facebook shows 35 ciphers with 11 weak suites and a Dual-Cert ECDSA plus RSA setup. Click Report to export an A4 PDF.
+00:01:36,600 --> 00:01:51,600
+The multi-domain A4 PDF summarizes 75 percent PQC readiness on page one — three ready and one Classical Only — while page two compares every domain side by side with a NIST FIPS 203 migration roadmap.
 
 9
-00:01:48,500 --> 00:01:54,884
-Save the PDF report locally and open it from your Downloads folder for audit sharing or management review.
+00:01:52,800 --> 00:02:05,064
+To discover subdomains at scale, switch to XC Recon and save your personal Bring Your Own Key — encrypted at rest with AES and HMAC — until the green Active badge confirms your vault is ready.
 
 10
-00:02:03,500 --> 00:02:12,956
-Page one shows the readiness verdict, PQC policy breakdown, deprecated TLS warnings, and Deep CBOM weak-cipher and Dual-Cert findings.
+00:02:10,400 --> 00:02:17,531
+Enter an authorized root domain like edgecnf.com, confirm authorization, and click Import Previous XC Recon Results.
 
 11
-00:02:15,200 --> 00:02:23,456
-Page two details endpoint TLS versions and Deep CBOM metrics, paired with a NIST FIPS 203 migration roadmap.
+00:02:18,500 --> 00:02:29,612
+All 134 discovered subdomains load immediately. Check Select All and click Generate CBOM for Selected to stream real-time progress across the parallel assessment queue.
 
 12
-00:02:25,200 --> 00:02:36,288
-Select multiple domains at once and use the bottom dock to download a consolidated multi-domain PDF report — or export a combined CycloneDX 1.6 CBOM bundle.
-
-13
-00:02:44,500 --> 00:02:56,548
-The multi-domain report summarizes all three domains on page one: 100 percent PQC readiness, while flagging two domains with deprecated TLS, weak ciphers, and Dual-Cert chains.
-
-14
-00:02:59,000 --> 00:03:08,984
-Page two compares every endpoint side by side: F5 with six clean ciphers, versus Facebook and Google with legacy weak suites and Dual-Cert deployments.
-
-15
-00:03:15,000 --> 00:03:26,832
-Back in Asset Inventory, expanding Google confirms 31 ciphers with nine weak suites and Dual-Cert support. Now let's explore automated subdomain discovery under Generate CBOM.
-
-16
-00:03:33,000 --> 00:03:42,864
-Under XC Recon, configure your personal Bring Your Own Key — encrypted with AES and HMAC — to enable external attack surface discovery.
-
-17
-00:03:44,300 --> 00:03:58,292
-In the F5 XC Recon console, we already have discovered external assets — including edgecnf.com with 150 hosts. Let's paste edgecnf.com into CBOM Generator and import its previous results.
-
-18
-00:04:02,000 --> 00:04:11,792
-The discovery job pulls all discovered hostnames and active HTTPS services from XC Recon, updating its status live inside My Discovery Jobs.
-
-19
-00:04:30,500 --> 00:04:42,932
-Discovery finishes with 134 active HTTPS subdomains. Select all 134 endpoints, choose Deep Full CBOM, and launch the full parallel assessment.
-
-20
-00:04:50,500 --> 00:05:03,652
-The parallel queue starts immediately, streaming live progress across all 134 endpoints as subdomains transition from queued to scanning to verified PQC first with Deep CBOM data.
-
-21
-00:05:17,000 --> 00:05:30,104
-As results arrive, sidebar counters update automatically. Most services report PQC first with legacy fallback, while individual endpoints — like genai-guide — are flagged as Client-driven PQC.
-
-22
-00:05:47,000 --> 00:05:57,416
-Classical Only services stand out right away too — such as klog and keep with nine ciphers, seven classical groups, and Dual-Cert chains — as the full batch wraps up.
-
-23
-00:06:18,500 --> 00:06:35,729
-All 134 endpoints finish: 91 PQC-ready, 16 Classical Only, and 27 unreachable. Expanding rkt shows X25519MLKEM768, six clean ciphers, and its ECDSA chain.
-
-24
-00:06:37,000 --> 00:06:50,896
-Compare that with Classical Only open-webui.edgecnf.com: seven classical named groups with no ML-KEM, nine cipher suites, and a seven-certificate Dual-Cert chain covering ECDSA and RSA.
-
-25
-00:06:56,000 --> 00:07:17,264
-Finally, use policy filters to pinpoint migration priorities in one click. Zero endpoints enforce PQC only, while Client-driven PQC immediately isolates genai-guide.xc.edgecnf.com so your team knows exactly where to enable server-side PQC preference next. Thanks for watching.
+00:02:34,800 --> 00:02:50,834
+Once complete, edgecnf.com shows 90 of 134 PQC-ready — 89 PQC first and one Client-driven — plus 16 Classical Only and 28 unreachable. Filtering Client-driven isolates genai-guide immediately. Thanks for watching.
