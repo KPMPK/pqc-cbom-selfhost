@@ -6,7 +6,7 @@ Self-hosted **Post-Quantum Cryptography (PQC) Readiness & Cryptographic Bill of 
 
 ## 🎬 Demo Video Walkthrough (English Voiceover · 7m 24s)
 
-[![Watch PQC Readiness & CBOM Generator Demo](docs/demo-thumbnail.png)](https://github.com/KPMPK/pqc-cbom-selfhost/releases/download/v1.0-demo/pqc-cbom-demo-1080p.mp4)
+https://github.com/user-attachments/assets/db4153d2-fa61-410e-a711-cb59fd0fce7d
 
 - **Watch / Download 1080p HD (36 MB · GitHub Release):** [`pqc-cbom-demo-1080p.mp4`](https://github.com/KPMPK/pqc-cbom-selfhost/releases/download/v1.0-demo/pqc-cbom-demo-1080p.mp4)
 - **Compact MP4 inside Repo (9.7 MB):** [`docs/pqc-cbom-demo-en.mp4`](docs/pqc-cbom-demo-en.mp4)
