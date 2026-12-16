@@ -1292,6 +1292,9 @@ async function toggleJsonView(id, hostname, parentTr) {
 
   tr.appendChild(td);
   parentTr.parentNode.insertBefore(tr, parentTr.nextSibling);
+  requestAnimationFrame(() => {
+    tr.scrollIntoView({ behavior: "smooth", block: "center" });
+  });
 
   const pre = td.querySelector("pre");
   const dlBtn = td.querySelector(".inspector-dl-btn");

@@ -1,6 +1,6 @@
 PQC Readiness & CBOM Generator — Studio Product Demo (English Voiceover)
 Voice: en-US-AndrewMultilingualNeural (rate +8%) | Pronunciation: CBOM = 'See-bom' (ซีบอม)
-Duration: 173.07s (1920x1080 · Full-Bleed Live Capture · XC Recon BYOK Blurred)
+Duration: 173.27s (1920x1080 · Full-Bleed Live Capture · XC Recon BYOK Blurred)
 ====================================================================================
 
 [000.3s – 015.1s] Welcome to the PQC Readiness and CBOM Generator. Enter one or more domains — here, F5, Google, Facebook, and GitHub on port 443 — and click Generate CBOM to launch a full Level 3 audit.

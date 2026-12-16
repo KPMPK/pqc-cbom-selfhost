@@ -1643,7 +1643,7 @@ tr.json-view-row pre {
   font-family: var(--font-mono) !important;
   font-size: 12px !important;
   line-height: 1.6 !important;
-  max-height: 340px;
+  max-height: 500px;
   overflow: auto;
   background: var(--bg-code) !important;
   color: #E5E5EA !important;

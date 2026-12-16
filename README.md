@@ -8,8 +8,8 @@ Self-hosted **Post-Quantum Cryptography (PQC) Readiness & Cryptographic Bill of 
 
 [![Watch PQC Readiness & CBOM Generator Studio Demo](docs/demo-thumbnail.png)](https://github.com/KPMPK/pqc-cbom-selfhost/releases/download/v1.0-demo/pqc-cbom-demo-1080p.mp4)
 
-- **Watch / Download 1080p HD (11.3 MB · GitHub Release):** [`pqc-cbom-demo-1080p.mp4`](https://github.com/KPMPK/pqc-cbom-selfhost/releases/download/v1.0-demo/pqc-cbom-demo-1080p.mp4)
-- **Compact MP4 inside Repo (6.3 MB):** [`docs/pqc-cbom-demo-en.mp4`](docs/pqc-cbom-demo-en.mp4)
+- **Watch / Download 1080p HD (11.9 MB · GitHub Release):** [`pqc-cbom-demo-1080p.mp4`](https://github.com/KPMPK/pqc-cbom-selfhost/releases/download/v1.0-demo/pqc-cbom-demo-1080p.mp4)
+- **Compact MP4 inside Repo (6.8 MB):** [`docs/pqc-cbom-demo-en.mp4`](docs/pqc-cbom-demo-en.mp4)
 - **English Subtitles & Script:** [`docs/pqc-cbom-demo-en.srt`](docs/pqc-cbom-demo-en.srt) · [`docs/pqc-cbom-demo-en-script.txt`](docs/pqc-cbom-demo-en-script.txt)
 
 *Covers: Unified Level-3 **Generate CBOM** batch scan (`f5.com`, `google.com`, `facebook.com`, `github.com`), 5-tier Server PQC Policies (**PQ-only**, **Hybrid-only**, **Hybrid-preferred**, **Client-driven**, **Classical Only**) with Supported Named Groups & TLS 1.0/1.1 warnings, inline **CycloneDX v1.6 JSON** audit + **Single & Multi-Domain CBOM JSON download** (`⬇ Download JSON` & `⬇ Download Selected CBOM`), **Multi-Domain A4 PDF Assessment Report**, and **XC Recon (BYOK)** subdomain discovery + 134-endpoint parallel CBOM scan with Policy Filtering.*
