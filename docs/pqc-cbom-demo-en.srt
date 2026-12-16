@@ -19,29 +19,29 @@ Google supports X25519MLKEM768 and MLKEM1024, while flagging 31 ciphers with nin
 By contrast, GitHub is clearly flagged as Classical Only — using X25519 and P-256 with no ML-KEM, leaving sessions exposed to quantum harvest attacks.
 
 6
-00:01:04,400 --> 00:01:21,296
-Click CBOM on any endpoint to inspect the schema-validated CycloneDX 1.6 JSON inline — complete with official algorithm OIDs, NIST Quantum Security Levels, standalone Hash digests, full cipher suites, and X.509 certificate chains.
+00:01:04,200 --> 00:01:22,344
+Click CBOM on any endpoint to inspect the schema-validated CycloneDX 1.6 JSON inline — complete with official algorithm OIDs, NIST Quantum Security Levels, cipher suites, and X.509 chains — then click Download JSON to save the CBOM file directly.
 
 7
-00:01:25,500 --> 00:01:35,604
-Use the sidebar filter to isolate Classical Only targets like GitHub in one click, or select all domains to export a consolidated PDF report or CBOM bundle.
+00:01:25,200 --> 00:01:39,144
+Filter Classical Only in one click, or select all four domains and click Download Selected CBOM to export a multi-domain CycloneDX 1.6 JSON bundle and A4 PDF report.
 
 8
-00:01:36,600 --> 00:01:51,600
+00:01:40,500 --> 00:01:55,500
 The multi-domain A4 PDF summarizes 75 percent PQC readiness on page one — three ready and one Classical Only — while page two compares every domain side by side with a NIST FIPS 203 migration roadmap.
 
 9
-00:01:52,600 --> 00:02:04,864
+00:01:56,500 --> 00:02:08,764
 To discover subdomains at scale, switch to XC Recon and save your personal Bring Your Own Key — encrypted at rest with AES and HMAC — until the green Active badge confirms your vault is ready.
 
 10
-00:02:08,500 --> 00:02:15,431
+00:02:12,400 --> 00:02:19,331
 Enter an authorized root domain like edgecnf.com, confirm authorization, and click Import Previous XC Recon Results.
 
 11
-00:02:16,300 --> 00:02:27,412
+00:02:20,200 --> 00:02:31,312
 All 134 discovered subdomains load immediately. Check Select All and click Generate CBOM for Selected to stream real-time progress across the parallel assessment queue.
 
 12
-00:02:33,000 --> 00:02:48,687
+00:02:36,900 --> 00:02:52,587
 Once complete, edgecnf.com shows 90 of 134 PQC-ready — 89 Hybrid-preferred and one Client-driven — plus 16 Classical Only and 28 unreachable. Filtering Client-driven isolates genai-guide immediately. Thanks for watching.
