@@ -197,6 +197,12 @@ function formatPqcDateTime(isoString) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function isPurePqGroupName(groupName) {
+  const low = String(groupName || "").toLowerCase();
+  if (!low || !/(mlkem|kyber|frodo|bike|hqc|sntrup)/.test(low)) return false;
+  return !/(x25519|x448|secp|p256|p384|p521|p-256|p-384|p-521)/.test(low);
+}
+
 function formatPqcPolicyInfo(pqc) {
   if (!pqc || !pqc.pqc_supported) {
     return {
@@ -207,13 +213,25 @@ function formatPqcPolicyInfo(pqc) {
       badgeStyle: "display:inline-block; padding:2px 8px; border-radius:999px; font-size:0.78em; font-weight:600; background:rgba(148,163,184,0.18); color:var(--text-muted);"
     };
   }
-  const code = pqc.policy_code || (pqc.is_hrr ? "server_preference" : "client_preference");
+  let code = pqc.policy_code || (pqc.is_hrr ? "server_preference" : "client_preference");
   if (code === "pqc_only") {
+    code = isPurePqGroupName(pqc.group_name) ? "pq_only" : "hybrid_only";
+  }
+  if (code === "pq_only") {
     return {
-      code: "pqc_only",
+      code: "pq_only",
+      cls: "pq-only",
+      label: "PQ-only",
+      shortLabel: "PQ-only",
+      badgeStyle: "display:inline-block; padding:2px 8px; border-radius:999px; font-size:0.78em; font-weight:600; background:var(--purple-bg); color:var(--purple); border:1px solid var(--purple-border);"
+    };
+  }
+  if (code === "hybrid_only") {
+    return {
+      code: "hybrid_only",
       cls: "enforced",
-      label: "PQC only",
-      shortLabel: "PQC only",
+      label: "Hybrid-only",
+      shortLabel: "Hybrid-only",
       badgeStyle: "display:inline-block; padding:2px 8px; border-radius:999px; font-size:0.78em; font-weight:600; background:rgba(34,197,94,0.18); color:#15803d; border:1px solid rgba(34,197,94,0.4);"
     };
   }
@@ -221,16 +239,16 @@ function formatPqcPolicyInfo(pqc) {
     return {
       code: "server_preference",
       cls: "preferred",
-      label: "PQC first (legacy fallback)",
-      shortLabel: "PQC first (legacy fallback)",
+      label: "Hybrid-preferred",
+      shortLabel: "Hybrid-preferred",
       badgeStyle: "display:inline-block; padding:2px 8px; border-radius:999px; font-size:0.78em; font-weight:600; background:rgba(234,179,8,0.18); color:#a16207; border:1px solid rgba(234,179,8,0.42);"
     };
   }
   return {
     code: "client_preference",
     cls: "client",
-    label: "Client-driven PQC",
-    shortLabel: "Client-driven PQC",
+    label: "Client-driven",
+    shortLabel: "Client-driven",
     badgeStyle: "display:inline-block; padding:2px 8px; border-radius:999px; font-size:0.78em; font-weight:600; background:rgba(249,115,22,0.16); color:#c2410c; border:1px solid rgba(249,115,22,0.38);"
   };
 }
@@ -361,7 +379,8 @@ async function fetchReportForItem(item) {
 
 function updateSidebarCounts() {
   const total = allHistoryItems.length;
-  let enforcedCount = 0;
+  let pqOnlyCount = 0;
+  let hybridOnlyCount = 0;
   let preferredCount = 0;
   let clientPrefCount = 0;
   let classicalCount = 0;
@@ -374,7 +393,8 @@ function updateSidebarCounts() {
     }
     const policyInfo = formatPqcPolicyInfo(rep.pqc);
     if (rep.pqc && rep.pqc.pqc_supported) {
-      if (policyInfo.code === "pqc_only") enforcedCount++;
+      if (policyInfo.code === "pq_only") pqOnlyCount++;
+      else if (policyInfo.code === "hybrid_only") hybridOnlyCount++;
       else if (policyInfo.code === "server_preference") preferredCount++;
       else clientPrefCount++;
     } else {
@@ -387,11 +407,12 @@ function updateSidebarCounts() {
     if (el) el.textContent = String(val);
   };
 
-  const pqcAllCount = enforcedCount + preferredCount + clientPrefCount;
+  const pqcAllCount = pqOnlyCount + hybridOnlyCount + preferredCount + clientPrefCount;
   setTxt("nav-history-count", total);
   setTxt("count-filter-all", total);
   setTxt("count-filter-pqc_all", pqcAllCount);
-  setTxt("count-filter-pqc_only", enforcedCount);
+  setTxt("count-filter-pq_only", pqOnlyCount);
+  setTxt("count-filter-hybrid_only", hybridOnlyCount);
   setTxt("count-filter-server_preference", preferredCount);
   setTxt("count-filter-client_preference", clientPrefCount);
   setTxt("count-filter-none", classicalCount);
@@ -879,7 +900,8 @@ function renderFilteredInventoryTable() {
     const isExpanded = expandedDomainGroups.has(group.rootDomain);
     const totalEndpoints = group.items.length;
     let pqcReadyCount = 0;
-    let enforcedCount = 0;
+    let pqOnlyCount = 0;
+    let hybridOnlyCount = 0;
     let preferredCount = 0;
     let clientPrefCount = 0;
     let classicalCount = 0;
@@ -909,7 +931,8 @@ function renderFilteredInventoryTable() {
       if (rep.pqc && rep.pqc.pqc_supported) {
         pqcReadyCount++;
         if (rep.pqc.group_name) pqcGroupsSet.add(rep.pqc.group_name);
-        if (policyInfo.code === "pqc_only") enforcedCount++;
+        if (policyInfo.code === "pq_only") pqOnlyCount++;
+        else if (policyInfo.code === "hybrid_only") hybridOnlyCount++;
         else if (policyInfo.code === "server_preference") preferredCount++;
         else clientPrefCount++;
       } else {
@@ -1031,11 +1054,14 @@ function renderFilteredInventoryTable() {
     // 5. Server PQC Policy column
     const tdPolicy = document.createElement("td");
     const pillsHtml = [];
-    if (enforcedCount > 0) {
-      pillsHtml.push(`<span class="policy-pill enforced">${enforcedCount} PQC only</span>`);
+    if (pqOnlyCount > 0) {
+      pillsHtml.push(`<span class="policy-pill pq-only">${pqOnlyCount} PQ-only</span>`);
+    }
+    if (hybridOnlyCount > 0) {
+      pillsHtml.push(`<span class="policy-pill enforced">${hybridOnlyCount} Hybrid-only</span>`);
     }
     if (preferredCount > 0) {
-      pillsHtml.push(`<span class="policy-pill preferred">${preferredCount} PQC first</span>`);
+      pillsHtml.push(`<span class="policy-pill preferred">${preferredCount} Hybrid-preferred</span>`);
     }
     if (clientPrefCount > 0) {
       pillsHtml.push(`<span class="policy-pill client">${clientPrefCount} Client-driven</span>`);
@@ -1056,7 +1082,7 @@ function renderFilteredInventoryTable() {
     tdPolicy.innerHTML = `
       <div class="group-policy-stack">
         <div class="group-policy-pills">${pillsHtml.join("")}</div>
-        <div class="group-metric-sub">${enforcedCount} PQC only · ${preferredCount} PQC first · ${clientPrefCount} Client-driven</div>
+        <div class="group-metric-sub">${pqOnlyCount} PQ-only · ${hybridOnlyCount} Hybrid-only · ${preferredCount} Hybrid-preferred · ${clientPrefCount} Client-driven</div>
       </div>
     `;
     groupTr.appendChild(tdPolicy);
@@ -1559,23 +1585,30 @@ function buildCombinedCycloneDxCbom(reports) {
 }
 
 function formatPdfPolicyLabel(code) {
-  if (code === "pqc_only") {
+  if (code === "pq_only") {
     return {
-      short: "PQC only",
-      sub: "Strict PQC Enforcement",
+      short: "PQ-only",
+      sub: "Strict Pure ML-KEM Enforcement",
+      cls: "pdf-badge-pq-only"
+    };
+  }
+  if (code === "hybrid_only" || code === "pqc_only") {
+    return {
+      short: "Hybrid-only",
+      sub: "Strict Hybrid PQC Enforcement",
       cls: "pdf-badge-enforced"
     };
   }
   if (code === "server_preference") {
     return {
-      short: "PQC first (legacy fallback)",
-      sub: "Server Priority via HRR",
+      short: "Hybrid-preferred",
+      sub: "Server Priority via HRR (Fallback OK)",
       cls: "pdf-badge-preferred"
     };
   }
   if (code === "client_preference") {
     return {
-      short: "Client-driven PQC",
+      short: "Client-driven",
       sub: "Follows Client Key Share Order",
       cls: "pdf-badge-client"
     };
@@ -1597,13 +1630,16 @@ function formatPdfNegotiationNote(rep, policyInfo, item) {
   }
   const groupName = rep.pqc?.group_name || (rep.pqc?.pqc_supported ? "ML-KEM" : "Classical");
   if (rep.pqc && rep.pqc.pqc_supported) {
-    if (policyInfo.code === "pqc_only") {
-      return `PQC only: Server strictly enforces Post-Quantum key exchange (${groupName}) and rejects classical-only handshakes.`;
+    if (policyInfo.code === "pq_only") {
+      return `PQ-only: Server strictly enforces pure Post-Quantum key exchange (${groupName}) and rejects both hybrid and classical-only handshakes.`;
+    }
+    if (policyInfo.code === "hybrid_only") {
+      return `Hybrid-only: Server strictly enforces Hybrid PQC key exchange (${groupName}) and rejects classical-only handshakes.`;
     }
     if (policyInfo.code === "server_preference") {
-      return `PQC first (legacy fallback): Server prioritizes ${groupName} via HelloRetryRequest (HRR) while allowing classical fallback for legacy clients.`;
+      return `Hybrid-preferred: Server prioritizes ${groupName} via HelloRetryRequest (HRR) while allowing classical fallback for legacy clients.`;
     }
-    return `Client-driven PQC: Server supports ${groupName} but follows client order (negotiates classical if offered first by the client).`;
+    return `Client-driven: Server supports ${groupName} but follows client order (negotiates classical if offered first by the client).`;
   }
   return "Does not support Post-Quantum key exchange (ML-KEM) — negotiates classical key exchange (ECDHE / RSA) only.";
 }
@@ -1626,7 +1662,8 @@ async function generateAndPrintPqcPdfReport({ domainLabel, scopeSubtitle, items,
     const totalEndpoints = items.length;
     let assessedCount = 0;
     let pqcReadyCount = 0;
-    let enforcedCount = 0;
+    let pqOnlyCount = 0;
+    let hybridOnlyCount = 0;
     let preferredCount = 0;
     let clientPrefCount = 0;
     let classicalCount = 0;
@@ -1686,7 +1723,8 @@ async function generateAndPrintPqcPdfReport({ domainLabel, scopeSubtitle, items,
 
         if (isPqc) {
           pqcReadyCount++;
-          if (policyInfo.code === "pqc_only") enforcedCount++;
+          if (policyInfo.code === "pq_only") pqOnlyCount++;
+          else if (policyInfo.code === "hybrid_only") hybridOnlyCount++;
           else if (policyInfo.code === "server_preference") preferredCount++;
           else clientPrefCount++;
         } else {
@@ -1759,7 +1797,7 @@ async function generateAndPrintPqcPdfReport({ domainLabel, scopeSubtitle, items,
     });
 
     const pqcReadyPct = assessedCount > 0 ? ((pqcReadyCount / assessedCount) * 100).toFixed(1) : "0.0";
-    const strongPqcCount = enforcedCount + preferredCount;
+    const strongPqcCount = pqOnlyCount + hybridOnlyCount + preferredCount;
 
     let verdictTitle = "";
     let verdictToneClass = "";
@@ -1770,13 +1808,13 @@ async function generateAndPrintPqcPdfReport({ domainLabel, scopeSubtitle, items,
       verdictToneClass = "verdict-warn";
       verdictDesc = "None of the selected endpoints completed a TLS handshake during this assessment. Please verify network reachability, target ports, DNS resolution, or firewall rules.";
     } else if (pqcReadyCount === assessedCount && strongPqcCount === assessedCount) {
-      verdictTitle = "Full Post-Quantum Readiness — PQC only / PQC first (legacy fallback)";
+      verdictTitle = "Full Post-Quantum Readiness — PQ-only / Hybrid-only / Hybrid-preferred";
       verdictToneClass = "verdict-good";
-      verdictDesc = `All assessed endpoints (${pqcReadyCount}/${assessedCount}, ${pqcReadyPct}%) support Post-Quantum Cryptography hybrid key exchange (ML-KEM) under PQC only or PQC first (legacy fallback) policies, providing strong protection against Harvest Now, Decrypt Later (HNDL) threats.`;
+      verdictDesc = `All assessed endpoints (${pqcReadyCount}/${assessedCount}, ${pqcReadyPct}%) support Post-Quantum Cryptography key exchange (ML-KEM) under PQ-only, Hybrid-only, or Hybrid-preferred policies, providing strong protection against Harvest Now, Decrypt Later (HNDL) threats.`;
     } else if (pqcReadyCount === assessedCount) {
-      verdictTitle = "PQC Supported Across All Endpoints — PQC first (legacy fallback) Recommended";
+      verdictTitle = "PQC Supported Across All Endpoints — Hybrid-preferred Recommended";
       verdictToneClass = "verdict-info";
-      verdictDesc = `All ${pqcReadyCount}/${assessedCount} assessed endpoints (${pqcReadyPct}%) support PQC Hybrid key exchange (ML-KEM). However, ${clientPrefCount} endpoint(s) operate in Client-driven PQC mode; upgrading to PQC first (legacy fallback) is recommended so the server actively prioritizes ML-KEM via HelloRetryRequest.`;
+      verdictDesc = `All ${pqcReadyCount}/${assessedCount} assessed endpoints (${pqcReadyPct}%) support PQC key exchange (ML-KEM). However, ${clientPrefCount} endpoint(s) operate in Client-driven mode; upgrading to Hybrid-preferred is recommended so the server actively prioritizes ML-KEM via HelloRetryRequest.`;
     } else if (pqcReadyCount > 0) {
       verdictTitle = `Partial Post-Quantum Readiness (${pqcReadyCount} of ${assessedCount} Endpoints · ${pqcReadyPct}%)`;
       verdictToneClass = "verdict-warn";
@@ -1869,12 +1907,12 @@ async function generateAndPrintPqcPdfReport({ domainLabel, scopeSubtitle, items,
             <span class="pdf-metric-sub">${pqcReadyPct}% of reachable endpoints</span>
           </div>
           <div class="pdf-metric-card highlight-blue">
-            <span class="pdf-metric-label">PQC only / PQC first</span>
+            <span class="pdf-metric-label">Server-Enforced / Preferred</span>
             <strong class="pdf-metric-val">${strongPqcCount}</strong>
-            <span class="pdf-metric-sub">${enforcedCount} PQC only · ${preferredCount} PQC first (legacy fallback)</span>
+            <span class="pdf-metric-sub">${pqOnlyCount} PQ-only · ${hybridOnlyCount} Hybrid-only · ${preferredCount} Hybrid-preferred</span>
           </div>
           <div class="pdf-metric-card highlight-amber">
-            <span class="pdf-metric-label">Client-driven PQC</span>
+            <span class="pdf-metric-label">Client-driven</span>
             <strong class="pdf-metric-val">${clientPrefCount}</strong>
             <span class="pdf-metric-sub">Negotiates PQC when offered first by client</span>
           </div>
@@ -1902,22 +1940,28 @@ async function generateAndPrintPqcPdfReport({ domainLabel, scopeSubtitle, items,
                 </thead>
                 <tbody>
                   <tr>
-                    <td><strong>PQC only</strong></td>
-                    <td style="text-align:right; font-weight:700;">${enforcedCount}</td>
-                    <td style="text-align:right;">${pctOfAssessed(enforcedCount)}</td>
-                    <td>Strictly requires PQC (ML-KEM) key exchange; rejects classical</td>
+                    <td><strong>PQ-only</strong></td>
+                    <td style="text-align:right; font-weight:700;">${pqOnlyCount}</td>
+                    <td style="text-align:right;">${pctOfAssessed(pqOnlyCount)}</td>
+                    <td>Strictly enforces pure ML-KEM; rejects both hybrid and classical</td>
                   </tr>
                   <tr>
-                    <td><strong>PQC first (legacy fallback)</strong></td>
+                    <td><strong>Hybrid-only</strong></td>
+                    <td style="text-align:right; font-weight:700;">${hybridOnlyCount}</td>
+                    <td style="text-align:right;">${pctOfAssessed(hybridOnlyCount)}</td>
+                    <td>Strictly enforces Hybrid PQC (ML-KEM + ECC); rejects classical</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Hybrid-preferred</strong></td>
                     <td style="text-align:right; font-weight:700;">${preferredCount}</td>
                     <td style="text-align:right;">${pctOfAssessed(preferredCount)}</td>
-                    <td>Server prioritizes PQC via HelloRetryRequest while keeping legacy fallback</td>
+                    <td>Server prioritizes Hybrid PQC via HelloRetryRequest while keeping legacy fallback</td>
                   </tr>
                   <tr>
-                    <td><strong>Client-driven PQC</strong></td>
+                    <td><strong>Client-driven</strong></td>
                     <td style="text-align:right; font-weight:700;">${clientPrefCount}</td>
                     <td style="text-align:right;">${pctOfAssessed(clientPrefCount)}</td>
-                    <td>Supports PQC but follows client key share ordering</td>
+                    <td>Supports PQC/Hybrid but follows client key share ordering</td>
                   </tr>
                   <tr>
                     <td><strong>Classical Only</strong></td>
@@ -1998,7 +2042,7 @@ async function generateAndPrintPqcPdfReport({ domainLabel, scopeSubtitle, items,
               <h3>3.1 TLS 1.3 PQC Hybrid Configuration (NIST FIPS 203 ML-KEM)</h3>
               <ul class="pdf-rec-list">
                 <li><strong>1. Enable TLS 1.3 &amp; Hybrid Key Exchange:</strong> Configure web servers, reverse proxies, load balancers, or ADCs/WAFs (e.g., F5 BIG-IP / Distributed Cloud, NGINX, OpenSSL 3.2+ with <code>oqs-provider</code>, or BoringSSL/AWS-LC) to support <code>X25519MLKEM768</code> and <code>SecP256r1MLKEM768</code> (NIST FIPS 203) alongside classical groups for backward compatibility.</li>
-                <li><strong>2. Enable PQC first (legacy fallback):</strong> For endpoints currently operating in <em>Client-driven PQC</em> mode, enable <code>ServerPreference</code> so the server actively selects <code>X25519MLKEM768</code> via <code>HelloRetryRequest</code> whenever a client advertises PQC support while preserving classical fallback for legacy clients.</li>
+                <li><strong>2. Enable Hybrid-preferred:</strong> For endpoints currently operating in <em>Client-driven</em> mode, enable <code>ServerPreference</code> so the server actively selects <code>X25519MLKEM768</code> via <code>HelloRetryRequest</code> whenever a client advertises PQC support while preserving classical fallback for legacy clients.</li>
                 <li><strong>3. Reference Configuration (NGINX / OpenSSL 3.2+):</strong>
                   <pre class="pdf-code-block">ssl_protocols TLSv1.3;
 ssl_ecdh_curve X25519MLKEM768:SecP256r1MLKEM768:X25519:prime256v1;

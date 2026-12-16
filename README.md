@@ -20,11 +20,12 @@ https://github.com/user-attachments/assets/bfb63938-5247-463b-80b8-d8a263bd498b
 
 - **Direct FQDN / IP & Custom TLS Port Scanning (`Generate CBOM`):** Assess public FQDNs, internal hostnames, or IPv4/IPv6 VIPs across port `443` or custom TLS ports (e.g. `443, 8443`) — up to 5,000 endpoints per batch.
 - **Full Level-3 SSL Labs-Grade CBOM Audit (Always On):** Every `Generate CBOM` run automatically enumerates all accepted Cipher Suites per TLS version (`1.3` / `1.2` / `1.1` / `1.0`) with `WEAK` / No-FS flags, probes 15 Supported Named Groups (PQC + Classical), emits Hash OIDs (`SHA-256`, `SHA-384`, `SHA-512`, `SHA-1`, `MD5`), and captures Full Dual-Cert (`ECDSA + RSA`) X.509 Certificate Chains.
-- **Active Post-Quantum Probing (OpenSSL 3.5.7 + `liboqs` / `oqsprovider`):** Transmits genuine NIST FIPS 203 ML-KEM hybrid key shares (`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`) and classifies servers into 4 policy tiers:
-  - **PQC only** (Green)
-  - **PQC first (legacy fallback)** (Yellow)
-  - **Client-driven PQC** (Orange)
-  - **Classical Only** (Red)
+- **Active Post-Quantum Probing (OpenSSL 3.5.7 + `liboqs` / `oqsprovider`):** Transmits genuine NIST FIPS 203 ML-KEM hybrid & pure key shares (`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`, `MLKEM512/768/1024`) and classifies servers into 5 policy tiers:
+  - **PQ-only** (Purple — pure ML-KEM enforced; rejects hybrid & classical)
+  - **Hybrid-only** (Green — Hybrid PQC enforced; rejects classical)
+  - **Hybrid-preferred** (Yellow — server prioritizes Hybrid via HRR; classical fallback OK)
+  - **Client-driven** (Orange — supports PQC/Hybrid, follows client group order)
+  - **Classical Only** (Red — no PQC support)
 - **Parallel TLS 1.0 / 1.1 / 1.2 / 1.3 Detection:** Identifies all accepted TLS versions and flags deprecated TLS 1.0 / 1.1 (RFC 8996).
 - **XC Recon Integration (Optional BYOK):** Discover subdomains across custom ports using your personal XC Recon API key (encrypted at rest inside `/data`).
 - **Audit-Ready Outputs (`Asset Inventory`):** Export schema-validated **Level-3 OWASP CycloneDX v1.6 CBOM JSON** (all 4 asset types, official OIDs, `classicalSecurityLevel`, and `nistQuantumSecurityLevel` — compatible with sbomify, OWASP Sunshine & CBOMkit) and **English A4 Assessment Reports (`Download Report`)**.

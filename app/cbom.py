@@ -869,20 +869,25 @@ def build_cyclonedx_cbom(
 import re
 import subprocess
 
-PQC_GROUPS = (
+HYBRID_PQC_GROUPS = (
     "X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024:"
-    "MLKEM768:MLKEM1024:MLKEM512:"
     "SecP256r1MLKEM512:x25519_mlkem512:p384_mlkem768:p521_mlkem1024:x448_mlkem768"
 )
 
-NATIVE_PQC_GROUPS = (
-    "X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024:"
-    "MLKEM768:MLKEM1024:MLKEM512"
+NATIVE_HYBRID_PQC_GROUPS = (
+    "X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024"
 )
+
+PURE_PQC_GROUPS = "MLKEM768:MLKEM1024:MLKEM512"
+
+PQC_GROUPS = f"{HYBRID_PQC_GROUPS}:{PURE_PQC_GROUPS}"
+
+NATIVE_PQC_GROUPS = f"{NATIVE_HYBRID_PQC_GROUPS}:{PURE_PQC_GROUPS}"
 
 CLASSICAL_GROUPS = "X25519:P-256:P-384:P-521:ffdhe2048"
 
 PQC_KEYWORDS = ("mlkem", "kyber", "frodo", "bike", "hqc", "sntrup")
+HYBRID_CLASSICAL_MARKERS = ("x25519", "x448", "secp", "p256", "p384", "p521", "p-256", "p-384", "p-521")
 
 
 import ipaddress
@@ -911,6 +916,13 @@ def _is_pqc_group_name(name: str) -> bool:
     return any(k in low for k in PQC_KEYWORDS)
 
 
+def _is_pure_pq_group_name(name: str) -> bool:
+    if not _is_pqc_group_name(name):
+        return False
+    low = name.lower()
+    return not any(m in low for m in HYBRID_CLASSICAL_MARKERS)
+
+
 def _run_openssl_groups(hostname: str, port: int, groups: str, timeout: int = 6) -> dict:
     """Run openssl s_client with specified groups and parse negotiated group and TLS info."""
     is_ip = _is_ip_literal(hostname)
@@ -927,7 +939,9 @@ def _run_openssl_groups(hostname: str, port: int, groups: str, timeout: int = 6)
     out = process.stdout.decode("utf-8", errors="ignore") + process.stderr.decode("utf-8", errors="ignore")
     out_low = out.lower()
     if "unable to load provider" in out_low or ("unknown option" in out_low and "-provider" in out_low):
-        fb_groups = groups.replace(PQC_GROUPS, NATIVE_PQC_GROUPS)
+        fb_groups = groups.replace(PQC_GROUPS, NATIVE_PQC_GROUPS).replace(
+            HYBRID_PQC_GROUPS, NATIVE_HYBRID_PQC_GROUPS
+        )
         cmd_fb = ["openssl", "s_client", *base_args, "-groups", fb_groups, "-tlsextdebug"]
         process = subprocess.run(cmd_fb, input=b"", capture_output=True, timeout=timeout)
         out = process.stdout.decode("utf-8", errors="ignore") + process.stderr.decode("utf-8", errors="ignore")
@@ -1018,7 +1032,7 @@ def check_pqc_support(hostname: str, port: int = 443) -> dict:
                 "pqc_supported": True,
                 "is_hrr": False,
                 "group_name": pqc_group,
-                "policy": "Client-driven PQC",
+                "policy": "Client-driven",
                 "policy_code": "client_preference",
                 "details": (
                     f"Server follows client group order — uses classical ({r2['group']}) "
@@ -1029,14 +1043,14 @@ def check_pqc_support(hostname: str, port: int = 443) -> dict:
                 "_cert_pem": r1.get("cert_pem"),
             }
 
-        # Probe 3: Offer Classical groups ONLY to distinguish PQC first (legacy fallback) vs PQC only
+        # Probe 3: Offer Classical groups ONLY to distinguish Hybrid-preferred vs Hybrid-only / PQ-only
         r3 = _run_openssl_groups(hostname, port, CLASSICAL_GROUPS, timeout=6)
         if r3["ok"] and r3["group"]:
             return {
                 "pqc_supported": True,
                 "is_hrr": True,
                 "group_name": pqc_group,
-                "policy": "PQC first (legacy fallback)",
+                "policy": "Hybrid-preferred",
                 "policy_code": "server_preference",
                 "details": (
                     f"Server prioritizes {pqc_group} over classical via HelloRetryRequest "
@@ -1047,13 +1061,46 @@ def check_pqc_support(hostname: str, port: int = 443) -> dict:
                 "_cert_pem": r1.get("cert_pem"),
             }
 
+        # Probe 4 (only when Classical-only is rejected): distinguish PQ-only (pure ML-KEM) vs Hybrid-only
+        if _is_pure_pq_group_name(pqc_group):
+            r4 = _run_openssl_groups(hostname, port, HYBRID_PQC_GROUPS, timeout=6)
+            if not (r4["ok"] and r4["is_pqc"]):
+                return {
+                    "pqc_supported": True,
+                    "is_hrr": True,
+                    "group_name": pqc_group,
+                    "policy": "PQ-only",
+                    "policy_code": "pq_only",
+                    "details": (
+                        f"Server strictly enforces pure Post-Quantum key exchange ({pqc_group}) "
+                        "and rejects both hybrid and classical-only handshakes"
+                    ),
+                    "tls_version": r1.get("tls_version"),
+                    "cipher": r1.get("cipher"),
+                    "_cert_pem": r1.get("cert_pem"),
+                }
+            return {
+                "pqc_supported": True,
+                "is_hrr": True,
+                "group_name": pqc_group,
+                "policy": "Hybrid-only",
+                "policy_code": "hybrid_only",
+                "details": (
+                    f"Server enforces PQC ({pqc_group}, hybrid accepted: {r4['group']}) "
+                    "and rejects classical-only key exchange"
+                ),
+                "tls_version": r1.get("tls_version"),
+                "cipher": r1.get("cipher"),
+                "_cert_pem": r1.get("cert_pem"),
+            }
+
         return {
             "pqc_supported": True,
             "is_hrr": True,
             "group_name": pqc_group,
-            "policy": "PQC only",
-            "policy_code": "pqc_only",
-            "details": f"Server strictly enforces PQC ({pqc_group}) and rejects classical key exchange",
+            "policy": "Hybrid-only",
+            "policy_code": "hybrid_only",
+            "details": f"Server strictly enforces Hybrid PQC ({pqc_group}) and rejects classical-only key exchange",
             "tls_version": r1.get("tls_version"),
             "cipher": r1.get("cipher"),
             "_cert_pem": r1.get("cert_pem"),

@@ -37,7 +37,7 @@
       flows: ["wf-f1", "wf-f2"],
       paragraphs: [
         "Start inside <code>Generate CBOM</code> by entering one or more <strong>FQDNs or IP addresses</strong> with custom TLS port(s) (default <code>443</code>, or any port such as <code>8443</code>; IP literals use RFC 6066 <code>-noservername</code>), or switch to <strong>Discovery</strong> to enumerate subdomains automatically.",
-        "Every <strong>Generate CBOM</strong> run automatically performs a complete SSL Labs-grade Level-3 audit: PQC ML-KEM 3-level policy, all TLS 1.0–1.3 cipher suites with <code>WEAK</code> flags, 15 Named Groups, Hash OIDs, and Dual-Cert ECDSA/RSA chains."
+        "Every <strong>Generate CBOM</strong> run automatically performs a complete SSL Labs-grade Level-3 audit: 5-tier PQC policy classification, all TLS 1.0–1.3 cipher suites with <code>WEAK</code> flags, 15 Named Groups, Hash OIDs, and Dual-Cert ECDSA/RSA chains."
       ],
       calloutLabel: "FULL LEVEL-3 BY DEFAULT",
       callout: "No extra toggles needed — every single or batch scan (up to 5,000 endpoints) delivers complete CycloneDX v1.6 CBOM data."
@@ -60,17 +60,17 @@
     {
       id: "policy",
       shortLabel: "3. Policy Classification",
-      kicker: "STEP 3 OF 5 · 3-LEVEL DETECTION",
-      title: "Distinguishing 4 Real PQC Server Policies",
+      kicker: "STEP 3 OF 5 · 5-TIER DETECTION",
+      title: "Distinguishing 5 Real PQC Server Policies",
       accent: "yellow",
       nodes: ["wf-engine", "wf-target", "wf-policy"],
       flows: ["wf-f5", "wf-f6"],
       paragraphs: [
-        "A server that accepts PQC may still default to classical ECDHE for typical browsers. Our engine executes up to <strong>3 targeted TLS probes</strong> to detect whether the server enforces or prioritizes PQC.",
-        "Each endpoint is classified into one of four levels: <strong>PQC only</strong> (Green), <strong>PQC first (legacy fallback)</strong> (Yellow), <strong>Client-driven PQC</strong> (Orange), or <strong>Classical Only</strong> (Red)."
+        "A server that accepts PQC may still default to classical ECDHE for typical browsers, or enforce Hybrid vs. Pure ML-KEM. Our engine executes up to <strong>4 targeted TLS probes</strong> to detect the server's exact enforcement policy.",
+        "Each endpoint is classified into one of five levels: <strong>PQ-only</strong> (Purple), <strong>Hybrid-only</strong> (Green), <strong>Hybrid-preferred</strong> (Yellow), <strong>Client-driven</strong> (Orange), or <strong>Classical Only</strong> (Red)."
       ],
       calloutLabel: "WHY THIS MATTERS",
-      callout: "Detects HelloRetryRequest (HRR) server priority — switch to Tab 2 to simulate all 4 policies live."
+      callout: "Detects HelloRetryRequest (HRR) priority and separates Hybrid-only from pure PQ-only — switch to Tab 2 to simulate all 5 policies live."
     },
     {
       id: "inventory",
@@ -82,7 +82,7 @@
       flows: ["wf-f7"],
       paragraphs: [
         "Every completed assessment is grouped by <strong>Root Domain</strong> inside <code>Asset Inventory</code> — showing per-port <strong>TLS 1.0–1.3 chips</strong> (red warnings on deprecated TLS 1.0/1.1), PQC policy badges, cipher/group/Dual-Cert summaries, and an interactive <strong>Show detail</strong> drawer listing all Named Groups, Cipher Suites (with <code>WEAK</code> tags), and X.509 Certificate Chains.",
-        "Use the Quick Generate CBOM bar to scan new targets inline, or click the left sidebar <strong>Inventory Filter</strong> to isolate <code>PQC only</code>, <code>PQC first</code>, <code>Client-driven PQC</code>, or <code>Classical Only</code> endpoints in one click."
+        "Use the Quick Generate CBOM bar to scan new targets inline, or click the left sidebar <strong>Inventory Filter</strong> to isolate <code>PQ-only</code>, <code>Hybrid-only</code>, <code>Hybrid-preferred</code>, <code>Client-driven</code>, or <code>Classical Only</code> endpoints in one click."
       ],
       calloutLabel: "ENTERPRISE VISIBILITY",
       callout: "Search by domain, cipher, weak suites, Dual-Cert, or Named Group — and switch to Tab 4 for the NIST Quantum Levels (0–5) reference."
@@ -117,7 +117,8 @@
       verdictId: "pv-none",
       p1: { active: true,  status: "fail", label: "✕ Handshake Failed", detail: "No shared PQC group", color: COLORS.red },
       p2: { active: false, status: "skip", label: "— Skipped", detail: "Early exit after Probe 1", color: COLORS.slate },
-      p3: { active: false, status: "skip", label: "— Skipped", detail: "Not required", color: COLORS.slate },
+      p3: { active: false, status: "skip", label: "— Skipped", detail: "Classical confirmed via fallback", color: COLORS.slate },
+      p4: { active: false, status: "skip", label: "— Skipped", detail: "Not required", color: COLORS.slate },
       outColor: COLORS.red,
       outLabel: "Classical Only",
       paragraphs: [
@@ -129,73 +130,99 @@
     },
     client_preference: {
       id: "client_preference",
-      label: "Client-driven PQC",
+      label: "Client-driven",
       tone: "orange",
       accent: "orange",
-      kicker: "SIMULATOR · POLICY: CLIENT-DRIVEN PQC",
-      title: "Client-driven PQC",
+      kicker: "SIMULATOR · POLICY: CLIENT-DRIVEN",
+      title: "Client-driven (Client Group Order)",
       serverName: "pqc-compat.example.com:443",
-      serverConfig: ["TLS 1.3 · Client-driven PQC", "X25519MLKEM768 : X25519 : P-256"],
+      serverConfig: ["TLS 1.3 · Client-driven", "X25519MLKEM768 : X25519 : P-256"],
       verdictId: "pv-client",
       p1: { active: true,  status: "ok",   label: "✓ X25519MLKEM768", detail: "PQC handshake succeeded", color: COLORS.green },
       p2: { active: true,  status: "warn", label: "↳ Selected X25519", detail: "Followed client order", color: COLORS.orange },
       p3: { active: false, status: "skip", label: "— Skipped", detail: "Already confirmed client-driven", color: COLORS.slate },
+      p4: { active: false, status: "skip", label: "— Skipped", detail: "Not required", color: COLORS.slate },
       outColor: COLORS.orange,
-      outLabel: "Client-driven PQC",
+      outLabel: "Client-driven",
       paragraphs: [
         "<strong>Probe 1 succeeds</strong> — confirming the server supports ML-KEM hybrid key exchange when explicitly requested.",
-        "Next, <strong>Probe 2</strong> offers classical groups (<code>X25519:P-256:P-384</code>) <em>before</em> PQC groups. Because the server honors client order and negotiates <code>X25519</code> instead of pushing PQC, it is classified as <strong>Client-driven PQC</strong>."
+        "Next, <strong>Probe 2</strong> offers classical groups (<code>X25519:P-256:P-384</code>) <em>before</em> PQC groups. Because the server honors client order and negotiates <code>X25519</code> instead of pushing PQC, it is classified as <strong>Client-driven</strong>."
       ],
       calloutLabel: "OPERATIONAL INSIGHT",
       callout: "Modern PQC-first browsers get ML-KEM protection, but clients advertising classical groups first fall back to classical ECDHE."
     },
     server_preference: {
       id: "server_preference",
-      label: "PQC first (legacy fallback)",
+      label: "Hybrid-preferred",
       tone: "yellow",
       accent: "yellow",
-      kicker: "SIMULATOR · POLICY: PQC FIRST (LEGACY FALLBACK)",
-      title: "PQC first (legacy fallback)",
-      serverName: "pqc-first.example.com:443",
-      serverConfig: ["TLS 1.3 · PQC First via HRR", "X25519MLKEM768 : P-256 : P-384"],
+      kicker: "SIMULATOR · POLICY: HYBRID-PREFERRED",
+      title: "Hybrid-preferred (Server Priority + Fallback)",
+      serverName: "hybrid-pref.example.com:443",
+      serverConfig: ["TLS 1.3 · Hybrid First via HRR", "X25519MLKEM768 : P-256 : P-384"],
       verdictId: "pv-server",
-      p1: { active: true, status: "ok",  label: "✓ X25519MLKEM768", detail: "PQC handshake succeeded", color: COLORS.green },
-      p2: { active: true, status: "hrr", label: "↻ HRR → ML-KEM", detail: "Server forced PQC via HRR", color: COLORS.yellow },
-      p3: { active: true, status: "ok",  label: "✓ X25519 Fallback", detail: "Legacy clients still served", color: COLORS.yellow },
+      p1: { active: true,  status: "ok",   label: "✓ X25519MLKEM768", detail: "Hybrid handshake succeeded", color: COLORS.green },
+      p2: { active: true,  status: "hrr",  label: "↻ HRR → ML-KEM", detail: "Server forced Hybrid via HRR", color: COLORS.yellow },
+      p3: { active: true,  status: "ok",   label: "✓ X25519 Fallback", detail: "Legacy clients still served", color: COLORS.yellow },
+      p4: { active: false, status: "skip", label: "— Skipped", detail: "Classical fallback confirmed", color: COLORS.slate },
       outColor: COLORS.yellow,
-      outLabel: "PQC first (legacy fallback)",
+      outLabel: "Hybrid-preferred",
       paragraphs: [
-        "<strong>Probe 1 succeeds</strong> with ML-KEM. In <strong>Probe 2</strong> (classical listed first), the server overrides the client's classical key share by issuing a <strong>HelloRetryRequest (HRR)</strong> forcing <code>X25519MLKEM768</code>.",
-        "Finally, <strong>Probe 3</strong> offers <em>only</em> classical groups to simulate a legacy client. The server gracefully allows fallback, earning the optimal migration classification: <strong>PQC first (legacy fallback)</strong>."
+        "<strong>Probe 1 succeeds</strong> with Hybrid ML-KEM. In <strong>Probe 2</strong> (classical listed first), the server overrides the client's classical key share by issuing a <strong>HelloRetryRequest (HRR)</strong> forcing <code>X25519MLKEM768</code>.",
+        "Finally, <strong>Probe 3</strong> offers <em>only</em> classical groups to simulate a legacy client. The server gracefully allows fallback, earning the recommended migration classification: <strong>Hybrid-preferred</strong>."
       ],
       calloutLabel: "RECOMMENDED MIGRATION TARGET · NIST LEVEL 3",
       callout: "Maximizes Post-Quantum protection (X25519MLKEM768 = nistQuantumSecurityLevel 3) via HRR without breaking legacy integrations."
     },
-    pqc_only: {
-      id: "pqc_only",
-      label: "PQC only",
+    hybrid_only: {
+      id: "hybrid_only",
+      label: "Hybrid-only",
       tone: "green",
       accent: "green",
-      kicker: "SIMULATOR · POLICY: PQC ONLY",
-      title: "PQC only (Strict Enforcement)",
-      serverName: "pqc-only.example.com:443",
-      serverConfig: ["TLS 1.3 Only · Strict PQC", "X25519MLKEM768 : SecP256r1MLKEM768"],
-      verdictId: "pv-only",
-      p1: { active: true, status: "ok",   label: "✓ X25519MLKEM768", detail: "PQC handshake succeeded", color: COLORS.green },
-      p2: { active: true, status: "hrr",  label: "↻ HRR → ML-KEM", detail: "Server forced PQC via HRR", color: COLORS.green },
-      p3: { active: true, status: "fail", label: "✕ Classical Rejected", detail: "TLS alert · no fallback", color: COLORS.red },
+      kicker: "SIMULATOR · POLICY: HYBRID-ONLY",
+      title: "Hybrid-only (Strict Hybrid Enforcement)",
+      serverName: "hybrid-only.example.com:443",
+      serverConfig: ["TLS 1.3 Only · Strict Hybrid", "X25519MLKEM768 : SecP256r1MLKEM768"],
+      verdictId: "pv-hybrid",
+      p1: { active: true,  status: "ok",   label: "✓ X25519MLKEM768", detail: "Hybrid KEM negotiated", color: COLORS.green },
+      p2: { active: true,  status: "hrr",  label: "↻ HRR → Hybrid", detail: "Server forced Hybrid via HRR", color: COLORS.green },
+      p3: { active: true,  status: "fail", label: "✕ Classical Rejected", detail: "TLS alert · no fallback", color: COLORS.red },
+      p4: { active: false, status: "skip", label: "✓ Hybrid Proven", detail: "Already confirmed in Probe 1", color: COLORS.green },
       outColor: COLORS.green,
-      outLabel: "PQC only",
+      outLabel: "Hybrid-only",
       paragraphs: [
-        "<strong>Probe 1 succeeds</strong> and <strong>Probe 2 triggers HelloRetryRequest (HRR)</strong> forcing ML-KEM — proving strong server-side PQC priority.",
-        "In <strong>Probe 3 (Classical-Only Offer)</strong>, the server refuses the connection completely with a handshake alert. No classical downgrade is possible: <strong>PQC only</strong>."
+        "<strong>Probe 1 succeeds</strong> with a Hybrid KEM (<code>X25519MLKEM768</code>) and <strong>Probe 2 triggers HelloRetryRequest (HRR)</strong> forcing Hybrid over classical.",
+        "In <strong>Probe 3 (Classical-Only Offer)</strong>, the server refuses the connection completely with a TLS alert. Because Hybrid KEM is accepted and classical-only downgrade is blocked, it is classified as <strong>Hybrid-only</strong>."
       ],
-      calloutLabel: "MAXIMUM QUANTUM ASSURANCE · NIST LEVEL 3 / 5",
-      callout: "Zero classical key-exchange surface — strictly enforces ML-KEM (nistQuantumSecurityLevel 3 for ML-KEM-768, Level 5 for ML-KEM-1024)."
+      calloutLabel: "STRICT HYBRID ASSURANCE · NIST LEVEL 3 / 5",
+      callout: "Zero classical-only downgrade surface — combines classical ECDH + NIST FIPS 203 ML-KEM on every TLS 1.3 session."
+    },
+    pq_only: {
+      id: "pq_only",
+      label: "PQ-only",
+      tone: "purple",
+      accent: "purple",
+      kicker: "SIMULATOR · POLICY: PQ-ONLY",
+      title: "PQ-only (Pure ML-KEM Enforcement)",
+      serverName: "pq-only.example.com:443",
+      serverConfig: ["TLS 1.3 Only · Pure Post-Quantum", "MLKEM768 : MLKEM1024 (No ECC Hybrid)"],
+      verdictId: "pv-pq",
+      p1: { active: true, status: "ok",   label: "✓ MLKEM768 (Pure)", detail: "Pure PQ negotiated", color: COLORS.purple },
+      p2: { active: true, status: "hrr",  label: "↻ HRR → MLKEM768", detail: "Server forced Pure PQ", color: COLORS.purple },
+      p3: { active: true, status: "fail", label: "✕ Classical Rejected", detail: "No classical fallback", color: COLORS.red },
+      p4: { active: true, status: "fail", label: "✕ Hybrid Rejected", detail: "Rejects Hybrid ECC+PQ too", color: COLORS.purple },
+      outColor: COLORS.purple,
+      outLabel: "PQ-only",
+      paragraphs: [
+        "<strong>Probe 1 negotiates pure ML-KEM</strong> (<code>MLKEM768</code> / <code>MLKEM1024</code>) with no classical ECC component, and <strong>Probe 3 rejects classical-only</strong> clients.",
+        "Finally, <strong>Probe 4 (Hybrid-Only Offer)</strong> sends only Hybrid groups (<code>X25519MLKEM768</code>, <code>SecP256r1MLKEM768</code>, <code>SecP384r1MLKEM1024</code>). Because the server rejects Hybrid as well, it achieves strict <strong>PQ-only</strong> classification."
+      ],
+      calloutLabel: "END-STATE PURE PQC · CNSA 2.0 / NIST LEVEL 3–5",
+      callout: "Zero classical ECC dependency — strictly enforces pure FIPS 203 ML-KEM key establishment on every connection."
     }
   };
 
-  const PROBE_ORDER = ["none", "client_preference", "server_preference", "pqc_only"];
+  const PROBE_ORDER = ["none", "client_preference", "server_preference", "hybrid_only", "pq_only"];
 
   const DISCOVERY_STEPS = [
     {
@@ -402,7 +429,7 @@
 
     // Scenario 2 state
     probeWalkthrough: false,
-    probeProfile: "server_preference", // default highlight: PQC first (legacy fallback)
+    probeProfile: "server_preference", // default highlight: Hybrid-preferred
 
     // Scenario 3 state
     discWalkthrough: false,
@@ -894,35 +921,36 @@
       }
     });
 
-    // Policy Verdict composite card (4 policy pills inside)
+    // Policy Verdict composite card (5 policy pills inside)
     const policyOn = isNodeOn("wf-policy");
     const pg = svgEl("g", {
       class: "fs-node" + (activeStep && policyOn ? " is-highlighted" : "") + (!policyOn ? " is-dimmed" : ""),
       "data-node-id": "wf-policy"
     });
     pg.appendChild(svgEl("rect", {
-      x: 754, y: 66, width: 168, height: 148,
+      x: 754, y: 60, width: 168, height: 164,
       class: "fs-node-card",
       stroke: COLORS.purple
     }));
     pg.appendChild(svgEl("rect", {
-      x: 755, y: 67, width: 166, height: 4, rx: 2, fill: COLORS.purple
+      x: 755, y: 61, width: 166, height: 4, rx: 2, fill: COLORS.purple
     }));
-    pg.appendChild(svgEl("text", { x: 766, y: 88, class: "fs-node-title" }, "4 Policy Levels"));
+    pg.appendChild(svgEl("text", { x: 766, y: 82, class: "fs-node-title" }, "5 Policy Levels"));
     const levels = [
-      { label: "● PQC only", color: COLORS.green },
-      { label: "● PQC first (fallback)", color: COLORS.yellow },
-      { label: "● Client-driven PQC", color: COLORS.orange },
+      { label: "● PQ-only", color: COLORS.purple },
+      { label: "● Hybrid-only", color: COLORS.green },
+      { label: "● Hybrid-preferred", color: COLORS.yellow },
+      { label: "● Client-driven", color: COLORS.orange },
       { label: "● Classical Only", color: COLORS.red }
     ];
     levels.forEach((lv, i) => {
-      const py = 100 + i * 27;
+      const py = 93 + i * 24;
       pg.appendChild(svgEl("rect", {
-        x: 764, y: py, width: 148, height: 21, rx: 6,
+        x: 764, y: py, width: 148, height: 19, rx: 6,
         fill: lv.color, opacity: "0.12"
       }));
       pg.appendChild(svgEl("text", {
-        x: 772, y: py + 14,
+        x: 772, y: py + 13,
         class: "fs-pill-text",
         fill: lv.color
       }, lv.label));
@@ -1041,7 +1069,8 @@
       yellow: "rgba(254,252,232,0.88)",
       amber: "rgba(255,251,235,0.85)",
       blue: "rgba(239,246,255,0.85)",
-      green: "rgba(240,253,244,0.85)"
+      green: "rgba(240,253,244,0.85)",
+      purple: "rgba(245,243,255,0.88)"
     }[prof.tone];
     const targetFillDark = {
       red: "rgba(228,0,43,0.1)",
@@ -1049,7 +1078,8 @@
       yellow: "rgba(202,138,4,0.12)",
       amber: "rgba(217,119,6,0.1)",
       blue: "rgba(0,113,227,0.11)",
-      green: "rgba(22,163,74,0.1)"
+      green: "rgba(22,163,74,0.1)",
+      purple: "rgba(124,58,237,0.13)"
     }[prof.tone];
 
     drawZone(layerZones, {
@@ -1067,11 +1097,11 @@
       stroke: "#64748B"
     });
 
-    // Left: 3 Probes
+    // Left: 4 Probes
     drawNodeCard(layerNodes, {
-      id: "p2-p1", x: 30, y: 68, w: 196, h: 106,
+      id: "p2-p1", x: 30, y: 56, w: 196, h: 88,
       title: "Probe 1 · PQC-Only Offer",
-      lines: ["11 FIPS 203 ML-KEM groups", "Hybrid: X25519 / P256 / P384", "Pure: MLKEM 512 / 768 / 1024"],
+      lines: ["11 FIPS 203 ML-KEM groups", "Hybrid + Pure MLKEM 512–1024"],
       badge: prof.p1.label,
       badgeColor: prof.p1.color,
       accentStroke: prof.p1.color,
@@ -1080,9 +1110,9 @@
     });
 
     drawNodeCard(layerNodes, {
-      id: "p2-p2", x: 30, y: 194, w: 196, h: 106,
+      id: "p2-p2", x: 30, y: 154, w: 196, h: 88,
       title: "Probe 2 · Classical First",
-      lines: ["Offers X25519:P-256:P-384", "BEFORE PQC groups to", "test Server HRR priority"],
+      lines: ["X25519:P-256:P-384 BEFORE", "PQC to test Server HRR priority"],
       badge: prof.p2.label,
       badgeColor: prof.p2.color,
       accentStroke: prof.p2.active ? prof.p2.color : COLORS.slate,
@@ -1091,9 +1121,9 @@
     });
 
     drawNodeCard(layerNodes, {
-      id: "p2-p3", x: 30, y: 320, w: 196, h: 106,
+      id: "p2-p3", x: 30, y: 252, w: 196, h: 88,
       title: "Probe 3 · Classical-Only",
-      lines: ["Classical-only ClientHello:", "X25519 · P-256 · P-384", "P-521 · ffdhe2048"],
+      lines: ["X25519 · P-256 · P-384", "P-521 · ffdhe2048 fallback"],
       badge: prof.p3.label,
       badgeColor: prof.p3.color,
       accentStroke: prof.p3.active ? prof.p3.color : COLORS.slate,
@@ -1101,28 +1131,40 @@
       dimmed: !prof.p3.active
     });
 
+    drawNodeCard(layerNodes, {
+      id: "p2-p4", x: 30, y: 350, w: 196, h: 88,
+      title: "Probe 4 · Hybrid-Only",
+      lines: ["Separates PQ-only vs Hybrid-only", "(runs only if Probe 3 rejected)"],
+      badge: prof.p4.label,
+      badgeColor: prof.p4.color,
+      accentStroke: prof.p4.active ? prof.p4.color : COLORS.slate,
+      highlighted: prof.p4.active,
+      dimmed: !prof.p4.active
+    });
+
     // Center: Target TLS Server Detail Card
     const tg = svgEl("g", { class: "fs-node is-highlighted", "data-node-id": "p2-target" });
     tg.appendChild(svgEl("rect", {
-      x: 340, y: 86, width: 232, height: 322,
+      x: 340, y: 66, width: 232, height: 356,
       class: "fs-node-card",
       stroke: targetStroke,
       "stroke-width": "2.2"
     }));
     tg.appendChild(svgEl("rect", {
-      x: 341, y: 87, width: 230, height: 5, rx: 2, fill: targetStroke
+      x: 341, y: 67, width: 230, height: 5, rx: 2, fill: targetStroke
     }));
     const displayedServerName = state.mockTargetCustomized
       ? cleanHostDisplay(state.mockTarget, prof.serverName) + ":443"
       : prof.serverName;
-    tg.appendChild(svgEl("text", { x: 356, y: 112, class: "fs-node-title" }, displayedServerName));
-    addWrappedText(tg, 356, 129, prof.serverConfig, "fs-node-sub", 13.5);
+    tg.appendChild(svgEl("text", { x: 356, y: 92, class: "fs-node-title" }, displayedServerName));
+    addWrappedText(tg, 356, 108, prof.serverConfig, "fs-node-sub", 13.5);
 
-    // Inside target card: 3 probe reaction rows
+    // Inside target card: 4 probe reaction rows
     const reactions = [
-      { title: "On Probe 1 (PQC-Only):", data: prof.p1, y: 162 },
-      { title: "On Probe 2 (Classical First):", data: prof.p2, y: 234 },
-      { title: "On Probe 3 (Classical-Only):", data: prof.p3, y: 306 }
+      { title: "On Probe 1 (PQC-Only):", data: prof.p1, y: 142 },
+      { title: "On Probe 2 (Classical First):", data: prof.p2, y: 208 },
+      { title: "On Probe 3 (Classical-Only):", data: prof.p3, y: 274 },
+      { title: "On Probe 4 (Hybrid-Only):", data: prof.p4, y: 340 }
     ];
     reactions.forEach((r) => {
       const box = svgEl("rect", {
@@ -1134,38 +1176,39 @@
       });
       tg.appendChild(box);
       tg.appendChild(svgEl("text", {
-        x: 364, y: r.y + 18,
+        x: 364, y: r.y + 17,
         class: "fs-node-sub",
         "font-weight": "600"
       }, r.title));
       tg.appendChild(svgEl("text", {
-        x: 364, y: r.y + 35,
+        x: 364, y: r.y + 34,
         class: "fs-pill-text",
         fill: r.data.active ? r.data.color : COLORS.slate,
         "font-size": "11"
       }, r.data.label));
       tg.appendChild(svgEl("text", {
-        x: 364, y: r.y + 49,
+        x: 364, y: r.y + 48,
         class: "fs-node-sub",
-        "font-size": "9.8"
+        "font-size": "9.6"
       }, r.data.detail));
     });
     layerNodes.appendChild(tg);
 
-    // Right: 4 Clickable Policy Verdict Cards
+    // Right: 5 Clickable Policy Verdict Cards
     const verdicts = [
-      { id: "pv-none",   key: "none",              y: 66,  title: "Classical Only",              sub: "No PQC · Legacy TLS only",       color: COLORS.red },
-      { id: "pv-client", key: "client_preference", y: 162, title: "Client-driven PQC",           sub: "Follows client group order",     color: COLORS.orange },
-      { id: "pv-server", key: "server_preference", y: 258, title: "PQC first (legacy fallback)", sub: "Server HRR · Legacy fallback OK", color: COLORS.yellow },
-      { id: "pv-only",   key: "pqc_only",          y: 354, title: "PQC only",                    sub: "Strict ML-KEM · Rejects legacy", color: COLORS.green }
+      { id: "pv-none",   key: "none",              y: 56,  title: "Classical Only",   sub: "No PQC · Legacy TLS only",         color: COLORS.red },
+      { id: "pv-client", key: "client_preference", y: 134, title: "Client-driven",    sub: "Follows client group order",       color: COLORS.orange },
+      { id: "pv-server", key: "server_preference", y: 212, title: "Hybrid-preferred", sub: "Server HRR · Legacy fallback OK",  color: COLORS.yellow },
+      { id: "pv-hybrid", key: "hybrid_only",       y: 290, title: "Hybrid-only",      sub: "Strict Hybrid · Rejects legacy",   color: COLORS.green },
+      { id: "pv-pq",     key: "pq_only",           y: 368, title: "PQ-only",          sub: "Pure ML-KEM · Rejects Hybrid/ECC", color: COLORS.purple }
     ];
 
-    let activeVerdictY = 298;
+    let activeVerdictY = 247;
     verdicts.forEach((v) => {
       const winner = v.key === prof.id;
-      if (winner) activeVerdictY = v.y + 40;
+      if (winner) activeVerdictY = v.y + 35;
       drawNodeCard(layerNodes, {
-        id: v.id, x: 682, y: v.y, w: 208, h: 80,
+        id: v.id, x: 682, y: v.y, w: 208, h: 70,
         title: (winner ? "✓ " : "") + v.title,
         lines: [v.sub],
         badge: winner ? "ACTIVE VERDICT" : "Click to simulate",
@@ -1183,34 +1226,41 @@
     };
 
     drawFlowPath(layerPaths, layerLabels, {
-      id: "p2-f1", d: "M 226 120 C 282 120, 286 190, 336 190",
+      id: "p2-f1", d: "M 226 100 C 282 100, 286 170, 336 170",
       color: prof.p1.color, arrowKey: colorKeyFor(prof.p1.color),
       active: prof.p1.active, speed: 95, packets: 2,
-      label: "Probe 1", labelPos: [280, 146]
+      label: "Probe 1", labelPos: [280, 124]
     });
     drawFlowPath(layerPaths, layerLabels, {
-      id: "p2-f2", d: "M 226 247 C 282 247, 286 262, 336 262",
+      id: "p2-f2", d: "M 226 198 C 282 198, 286 236, 336 236",
       color: prof.p2.active ? prof.p2.color : COLORS.slate,
       arrowKey: colorKeyFor(prof.p2.active ? prof.p2.color : COLORS.slate),
       dashed: prof.p2.status === "hrr",
       active: prof.p2.active, speed: 95, packets: 2,
       label: prof.p2.status === "hrr" ? "Probe 2 · HRR" : "Probe 2",
-      labelPos: [280, 250]
+      labelPos: [280, 206]
     });
     drawFlowPath(layerPaths, layerLabels, {
-      id: "p2-f3", d: "M 226 372 C 282 372, 286 334, 336 334",
+      id: "p2-f3", d: "M 226 296 C 282 296, 286 302, 336 302",
       color: prof.p3.active ? prof.p3.color : COLORS.slate,
       arrowKey: colorKeyFor(prof.p3.active ? prof.p3.color : COLORS.slate),
       active: prof.p3.active, speed: 95, packets: 2,
-      label: "Probe 3", labelPos: [280, 358]
+      label: "Probe 3", labelPos: [280, 288]
+    });
+    drawFlowPath(layerPaths, layerLabels, {
+      id: "p2-f4", d: "M 226 394 C 282 394, 286 368, 336 368",
+      color: prof.p4.active ? prof.p4.color : COLORS.slate,
+      arrowKey: colorKeyFor(prof.p4.active ? prof.p4.color : COLORS.slate),
+      active: prof.p4.active, speed: 95, packets: 2,
+      label: "Probe 4", labelPos: [280, 386]
     });
 
     // Animated Path: Target -> Winning Verdict
     drawFlowPath(layerPaths, layerLabels, {
-      id: "p2-fout", d: "M 572 248 C 626 248, 626 " + activeVerdictY + ", 678 " + activeVerdictY,
+      id: "p2-fout", d: "M 572 244 C 626 244, 626 " + activeVerdictY + ", 678 " + activeVerdictY,
       color: prof.outColor, arrowKey: colorKeyFor(prof.outColor),
       active: true, speed: 110, packets: 3,
-      label: prof.outLabel, labelPos: [626, Math.round((248 + activeVerdictY) / 2) - 14]
+      label: prof.outLabel, labelPos: [626, Math.round((244 + activeVerdictY) / 2) - 14]
     });
   }
 
@@ -1889,7 +1939,7 @@
       const idx = PROBE_ORDER.indexOf(state.probeProfile);
       return {
         headline: 'Not all "PQC-enabled" servers behave the same.',
-        subtitle: "Toggle a target server profile below to see how 3 active TLS 1.3 probes distinguish PQC only, PQC first (legacy fallback), Client-driven PQC, and Classical Only.",
+        subtitle: "Toggle a target server profile below to see how up to 4 active TLS 1.3 probes distinguish PQ-only, Hybrid-only, Hybrid-preferred, Client-driven, and Classical Only.",
         kicker: p.kicker,
         title: p.title,
         accent: p.accent,
@@ -2024,9 +2074,10 @@
       addLineItem(COLORS.purple, "Verdict & Reports", false);
     } else if (state.scenario === "probing") {
       addSection("Inventory Filter Levels");
-      addDotItem(COLORS.green, "PQC only");
-      addDotItem(COLORS.yellow, "PQC first (legacy fallback)");
-      addDotItem(COLORS.orange, "Client-driven PQC");
+      addDotItem(COLORS.purple, "PQ-only");
+      addDotItem(COLORS.green, "Hybrid-only");
+      addDotItem(COLORS.yellow, "Hybrid-preferred");
+      addDotItem(COLORS.orange, "Client-driven");
       addDotItem(COLORS.red, "Classical Only");
       addSection("Tested Groups");
       addDotItem(COLORS.blue, "PQC (11): FIPS 203 ML-KEM");

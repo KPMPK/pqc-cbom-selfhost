@@ -68,19 +68,24 @@
         <span class="nav-item-badge" id="count-filter-pqc_all">0</span>
       </button>
       <div class="nav-sub-group" role="group" aria-label="PQC sub-filters">
-        <button class="nav-item sidebar-filter nav-sub-item" data-filter="pqc_only" type="button">
+        <button class="nav-item sidebar-filter nav-sub-item" data-filter="pq_only" type="button">
+          <span class="smart-dot" style="background:var(--purple-dot);"></span>
+          <span>PQ-only</span>
+          <span class="nav-item-badge" id="count-filter-pq_only">0</span>
+        </button>
+        <button class="nav-item sidebar-filter nav-sub-item" data-filter="hybrid_only" type="button">
           <span class="smart-dot" style="background:var(--green-dot);"></span>
-          <span>PQC only</span>
-          <span class="nav-item-badge" id="count-filter-pqc_only">0</span>
+          <span>Hybrid-only</span>
+          <span class="nav-item-badge" id="count-filter-hybrid_only">0</span>
         </button>
         <button class="nav-item sidebar-filter nav-sub-item" data-filter="server_preference" type="button">
           <span class="smart-dot" style="background:var(--yellow-dot);"></span>
-          <span>PQC first (legacy fallback)</span>
+          <span>Hybrid-preferred</span>
           <span class="nav-item-badge" id="count-filter-server_preference">0</span>
         </button>
         <button class="nav-item sidebar-filter nav-sub-item" data-filter="client_preference" type="button">
           <span class="smart-dot" style="background:var(--orange-dot);"></span>
-          <span>Client-driven PQC</span>
+          <span>Client-driven</span>
           <span class="nav-item-badge" id="count-filter-client_preference">0</span>
         </button>
       </div>
@@ -326,9 +331,10 @@
                 <div class="filter-pills" role="group" aria-label="Inventory Filter">
                   <button type="button" class="filter-pill active" data-filter="all">Show All</button>
                   <button type="button" class="filter-pill" data-filter="pqc_all">PQC</button>
-                  <button type="button" class="filter-pill" data-filter="pqc_only">PQC only</button>
-                  <button type="button" class="filter-pill" data-filter="server_preference">PQC first (legacy fallback)</button>
-                  <button type="button" class="filter-pill" data-filter="client_preference">Client-driven PQC</button>
+                  <button type="button" class="filter-pill" data-filter="pq_only">PQ-only</button>
+                  <button type="button" class="filter-pill" data-filter="hybrid_only">Hybrid-only</button>
+                  <button type="button" class="filter-pill" data-filter="server_preference">Hybrid-preferred</button>
+                  <button type="button" class="filter-pill" data-filter="client_preference">Client-driven</button>
                   <button type="button" class="filter-pill" data-filter="none">Classical Only</button>
                 </div>
               </div>

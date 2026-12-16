@@ -27,6 +27,11 @@
   --accent-hover: #2997FF;
   --accent-soft: rgba(41, 151, 255, 0.18);
 
+  --purple: #BF5AF2;
+  --purple-dot: #BF5AF2;
+  --purple-bg: rgba(191, 90, 242, 0.16);
+  --purple-border: rgba(191, 90, 242, 0.36);
+
   --green: #30D158;
   --green-dot: #30D158;
   --green-bg: rgba(48, 209, 88, 0.15);
@@ -99,6 +104,11 @@
   --accent: #0071E3;
   --accent-hover: #0077ED;
   --accent-soft: rgba(0, 113, 227, 0.11);
+
+  --purple: #7C3AED;
+  --purple-dot: #8B5CF6;
+  --purple-bg: rgba(124, 58, 237, 0.12);
+  --purple-border: rgba(124, 58, 237, 0.30);
 
   --green: #1D8348;
   --green-dot: #28CD41;
@@ -915,6 +925,12 @@ input[type="checkbox"] {
   font-weight: 600;
   padding: 2px 10px;
   border-radius: var(--radius-pill);
+}
+
+.policy-pill.pq-only {
+  background: var(--purple-bg);
+  color: var(--purple);
+  border: 1px solid var(--purple-border);
 }
 
 .policy-pill.enforced {
@@ -2666,6 +2682,12 @@ body.standalone-mode #recon-mode-native-label {
     padding: 1.5pt 6pt;
     border-radius: 99pt;
     border: 0.75pt solid #cbd5e1;
+  }
+
+  .pdf-badge-pq-only {
+    background: #f3e8ff !important;
+    color: #6b21a8 !important;
+    border-color: #d8b4fe !important;
   }
 
   .pdf-badge-enforced {
