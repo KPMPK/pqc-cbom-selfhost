@@ -3,12 +3,12 @@
 Welcome to the PQC Readiness and CBOM Generator. Enter one or more domains — here, F5, Google, Facebook, and GitHub on port 443 — and click Generate CBOM to launch a full Level 3 audit.
 
 2
-00:00:16,000 --> 00:00:25,240
-All four domains finish in seconds inside Asset Inventory — grouped by root domain with TLS version chips and PQC policy verdicts.
+00:00:16,000 --> 00:00:25,331
+All four domains finish in seconds inside Asset Inventory — grouped by root domain with TLS version chips and five-tier PQC server policy verdicts.
 
 3
-00:00:26,200 --> 00:00:35,824
-F5 shows PQC first with X25519MLKEM768, six clean ciphers with zero weak suites, and its four-cert chain.
+00:00:26,200 --> 00:00:35,848
+F5 shows Hybrid-preferred with X25519MLKEM768, six clean ciphers with zero weak suites, and its four-cert chain.
 
 4
 00:00:36,800 --> 00:00:48,972
@@ -31,17 +31,17 @@ Use the sidebar filter to isolate Classical Only targets like GitHub in one clic
 The multi-domain A4 PDF summarizes 75 percent PQC readiness on page one — three ready and one Classical Only — while page two compares every domain side by side with a NIST FIPS 203 migration roadmap.
 
 9
-00:01:52,800 --> 00:02:05,064
+00:01:52,600 --> 00:02:04,864
 To discover subdomains at scale, switch to XC Recon and save your personal Bring Your Own Key — encrypted at rest with AES and HMAC — until the green Active badge confirms your vault is ready.
 
 10
-00:02:10,400 --> 00:02:17,531
+00:02:08,500 --> 00:02:15,431
 Enter an authorized root domain like edgecnf.com, confirm authorization, and click Import Previous XC Recon Results.
 
 11
-00:02:18,500 --> 00:02:29,612
+00:02:16,300 --> 00:02:27,412
 All 134 discovered subdomains load immediately. Check Select All and click Generate CBOM for Selected to stream real-time progress across the parallel assessment queue.
 
 12
-00:02:34,800 --> 00:02:50,834
-Once complete, edgecnf.com shows 90 of 134 PQC-ready — 89 PQC first and one Client-driven — plus 16 Classical Only and 28 unreachable. Filtering Client-driven isolates genai-guide immediately. Thanks for watching.
+00:02:33,000 --> 00:02:48,687
+Once complete, edgecnf.com shows 90 of 134 PQC-ready — 89 Hybrid-preferred and one Client-driven — plus 16 Classical Only and 28 unreachable. Filtering Client-driven isolates genai-guide immediately. Thanks for watching.

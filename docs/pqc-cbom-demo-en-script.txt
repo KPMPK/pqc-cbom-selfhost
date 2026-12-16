@@ -1,17 +1,17 @@
 PQC Readiness & CBOM Generator — Studio Product Demo (English Voiceover)
 Voice: en-US-AndrewMultilingualNeural (rate +8%) | Pronunciation: CBOM = 'See-bom' (ซีบอม)
-Duration: 171.30s (1920x1080 · Full-Bleed Live Capture · XC Recon BYOK Blurred)
+Duration: 169.17s (1920x1080 · Full-Bleed Live Capture · XC Recon BYOK Blurred)
 ====================================================================================
 
 [000.3s – 015.1s] Welcome to the PQC Readiness and CBOM Generator. Enter one or more domains — here, F5, Google, Facebook, and GitHub on port 443 — and click Generate CBOM to launch a full Level 3 audit.
-[016.0s – 025.2s] All four domains finish in seconds inside Asset Inventory — grouped by root domain with TLS version chips and PQC policy verdicts.
-[026.2s – 035.8s] F5 shows PQC first with X25519MLKEM768, six clean ciphers with zero weak suites, and its four-cert chain.
+[016.0s – 025.3s] All four domains finish in seconds inside Asset Inventory — grouped by root domain with TLS version chips and five-tier PQC server policy verdicts.
+[026.2s – 035.8s] F5 shows Hybrid-preferred with X25519MLKEM768, six clean ciphers with zero weak suites, and its four-cert chain.
 [036.8s – 049.0s] Google supports X25519MLKEM768 and MLKEM1024, while flagging 31 ciphers with nine weak suites, legacy TLS, and a Dual-Cert chain.
 [049.7s – 063.3s] By contrast, GitHub is clearly flagged as Classical Only — using X25519 and P-256 with no ML-KEM, leaving sessions exposed to quantum harvest attacks.
 [064.4s – 081.3s] Click CBOM on any endpoint to inspect the schema-validated CycloneDX 1.6 JSON inline — complete with official algorithm OIDs, NIST Quantum Security Levels, standalone Hash digests, full cipher suites, and X.509 certificate chains.
 [085.5s – 095.6s] Use the sidebar filter to isolate Classical Only targets like GitHub in one click, or select all domains to export a consolidated PDF report or CBOM bundle.
 [096.6s – 111.6s] The multi-domain A4 PDF summarizes 75 percent PQC readiness on page one — three ready and one Classical Only — while page two compares every domain side by side with a NIST FIPS 203 migration roadmap.
-[112.8s – 125.1s] To discover subdomains at scale, switch to XC Recon and save your personal Bring Your Own Key — encrypted at rest with AES and HMAC — until the green Active badge confirms your vault is ready.
-[130.4s – 137.5s] Enter an authorized root domain like edgecnf.com, confirm authorization, and click Import Previous XC Recon Results.
-[138.5s – 149.6s] All 134 discovered subdomains load immediately. Check Select All and click Generate CBOM for Selected to stream real-time progress across the parallel assessment queue.
-[154.8s – 170.8s] Once complete, edgecnf.com shows 90 of 134 PQC-ready — 89 PQC first and one Client-driven — plus 16 Classical Only and 28 unreachable. Filtering Client-driven isolates genai-guide immediately. Thanks for watching.
+[112.6s – 124.9s] To discover subdomains at scale, switch to XC Recon and save your personal Bring Your Own Key — encrypted at rest with AES and HMAC — until the green Active badge confirms your vault is ready.
+[128.5s – 135.4s] Enter an authorized root domain like edgecnf.com, confirm authorization, and click Import Previous XC Recon Results.
+[136.3s – 147.4s] All 134 discovered subdomains load immediately. Check Select All and click Generate CBOM for Selected to stream real-time progress across the parallel assessment queue.
+[153.0s – 168.7s] Once complete, edgecnf.com shows 90 of 134 PQC-ready — 89 Hybrid-preferred and one Client-driven — plus 16 Classical Only and 28 unreachable. Filtering Client-driven isolates genai-guide immediately. Thanks for watching.
